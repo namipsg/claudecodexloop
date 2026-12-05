@@ -6,7 +6,7 @@
 - CLI script at `/absolute/path/to/intercom/intercom.py`
 - Shared database at `/absolute/shared/path/intercom.sqlite3`
 
-Both global MCP connections use the same local database across projects. Choose a distinct task ID identifying the project and include its absolute project path in the brief. Use the actual installed script and database paths from the generated private `local/installation.json`, `local/env.sh`, or the configured global MCP connection. Never assume another operator's filesystem paths.
+Both global MCP connections use the same local database across projects. Choose a distinct task ID identifying the project and include its absolute project path in the brief. Use the actual installed script and database paths from the generated machine-local `local/installation.json`, `local/env.sh`, or the configured global MCP connection. Never assume another operator's filesystem paths. Human setup instructions are in [README.md](README.md) and [MCP.md](MCP.md).
 
 In the commands below, `intercom` means `python3 "<CLI script path>" --db "<shared project database path>"`. Supply the configured paths on every call. Substitute the task ID, round number, and your own agent identity for the placeholders.
 

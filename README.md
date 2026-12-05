@@ -1,10 +1,12 @@
+<img src="docs/images/claudex-logo.svg" width="88" height="88" alt="Claudex logo">
+
 # Claudex
 
 **Let Claude Code and Codex work together—with a clear brief, a saved report, and a review at every round.**
 
 [⚙️ CI status](https://github.com/namipsg/claudex/actions/workflows/tests.yml)
 
-🧪 **Private tester preview** · 🍎 **macOS first** · 🐍 **Python 3.11+**
+🧪 **Public preview** · 🍎 **macOS first** · 🐍 **Python 3.11+**
 
 Claudex is a local coordination tool for Claude Code and Codex. You choose which agent supervises and which executes each task. They exchange instructions and results through one shared store, so you can follow the work without copying reports between chats.
 
@@ -33,7 +35,13 @@ Use manual handoffs when you want to direct each turn, or explicitly enable an a
 
 ## 🚀 Get started
 
-You need Git, **Python 3.11 or newer**, and access to this private repository. Install and sign in to Claude Code and Codex before asking them to do work. Claude Code in the Claude Desktop app is supported.
+You can clone the public repository without an invitation or a GitHub account.
+
+- **macOS** is the documented and CI-tested platform. Other platforms have not yet been validated; the login service is macOS-specific.
+- Install [Git](https://git-scm.com/downloads) and [Python 3.11 or newer](https://www.python.org/downloads/). Check them with `git --version` and `python3 --version`. CI runs Python 3.11 and 3.12.
+- For agent collaboration, install and sign in to [Claude Code](https://code.claude.com/docs/en/setup) and [Codex](https://openai.com/codex/). Claude Code in the Claude Desktop app is supported. Claudex uses each agent's own access and permissions.
+
+You can install the tool, run its tests, and try the [CLI-only walkthrough](TESTING.md#cli-only-feedback-loop) without starting a model session. For live agent setup, continue through all three steps below.
 
 ### 1. Install your own copy
 
@@ -47,9 +55,11 @@ source local/env.sh
 
 If `python3 --version` is older than 3.11, use a newer interpreter for bootstrap, for example `python3.12 -B scripts/bootstrap.py`.
 
+The doctor command should finish with `"ok": true`. It checks dependencies, generated configuration, and bundled assets; it does not check agent sign-in or MCP registration.
+
 Bootstrap creates `.venv-mcp`, installs the pinned dependencies, and generates machine-specific configuration in ignored `local/`. On macOS, your task database defaults to `~/Library/Application Support/Intercom/intercom.sqlite3`. To choose its location, pass `--state-dir /absolute/local/state-directory` to bootstrap.
 
-It leaves agent registration, Desktop hooks, and login startup for you to enable below. Each tester gets a separate local store. **Git shares the tool's source; it does not sync tasks or agent conversations.** Both agents on your machine must use the same database.
+It leaves agent registration, Desktop hooks, and login startup for you to enable below. Each installation gets its own local store. **Git shares the tool's source; it does not sync tasks or agent conversations.** Both agents on your machine must use the same database. Keep the clone in its installed location because generated connections use absolute paths.
 
 ### 2. Connect both agents once
 
@@ -63,16 +73,16 @@ codex mcp add intercom -- "$INTERCOM_PYTHON" -B "$INTERCOM_ROOT/intercom_mcp.py"
 claude mcp add --scope user --transport stdio intercom -- "$INTERCOM_PYTHON" -B "$INTERCOM_ROOT/intercom_mcp.py" --db "$INTERCOM_DB" --agent claude
 ```
 
-**Only have the Desktop apps?** Use the generated `local/mcp.codex.toml` and `local/mcp.claude.json` examples instead. [MCP.md](MCP.md#register-globally) shows where to merge them while preserving other settings. The Claude connection is for **Code sessions**, not general Claude Desktop chats.
+**Only have the Desktop apps?** Follow the [manual registration steps](MCP.md#option-b-desktop-apps-or-manual-configuration) using the generated `local/mcp.codex.toml` and `local/mcp.claude.json` files. The Claude connection is for **Code sessions**, not general Claude Desktop chats.
 
-Read and append these generated instructions **once**:
+Open these generated files and append their contents **once** to the corresponding global instruction files. Create the destination directory/file if needed, keep a blank line before the appended block, and preserve existing instructions:
 
 | Generated file | Append to |
 | --- | --- |
 | `local/AGENTS.intercom.md` | `~/.codex/AGENTS.md` |
 | `local/CLAUDE.intercom.md` | `~/.claude/CLAUDE.md` |
 
-Reconnect MCP or reopen each agent session. Agents can then read `intercom://workflow`. Registration is global; you still choose whether to enable Claudex for each task.
+Reconnect MCP or reopen each agent session. To check the connection, ask each agent: **“Read `intercom://workflow` and summarize the note, report, and review procedure without starting a task.”** Registration is global; you still choose whether to enable Claudex for each task.
 
 ### 3. Open the dashboard
 
@@ -162,11 +172,11 @@ Codex needs an authenticated CLI, either on PATH or in a supported desktop bundl
 "$INTERCOM_PYTHON" -B scripts/check_release.py
 ```
 
-Tests use disposable databases and deterministic agent/hook fixtures; they make **no model calls**. They cover both role assignments, one-time bypass, MCP/CLI interoperability, bounded runs, and installation. Live-agent acceptance is a separate check in [TESTING.md](TESTING.md).
+Tests use disposable databases and deterministic agent/hook fixtures; they make **no model calls**. They cover both role assignments, one-time bypass, MCP/CLI interoperability, bounded runs, and installation. [TESTING.md](TESTING.md) separates automated, CLI-only, and live-agent checks.
 
 The release check also audits tracked files for private state and credentials, and requires **zero skipped tests**. If editing source, stage the reviewed changes before running it so its audit matches Git's index.
 
-Before updating, stop active autonomous runs, let agent turns finish, and back up your database while no writers are active. Update the source, rerun bootstrap with the **same state directory**, then reconnect both clients. Reinstall the visualizer service if its interpreter or clone location changes. Keep your clone in its installed location; [DISTRIBUTION.md](DISTRIBUTION.md) covers relocation and removal.
+Before updating, stop active autonomous runs, let agent turns finish, and back up your database while no writers are active. Update the source, rerun bootstrap with the **same state directory**, then reconnect both clients. Reinstall the visualizer service if its interpreter or clone location changes. [DISTRIBUTION.md](DISTRIBUTION.md) includes the update commands, relocation, and removal steps.
 
 ## 📚 Learn more
 
@@ -175,10 +185,10 @@ Before updating, stop active autonomous runs, let agent turns finish, and back u
 | [MCP.md](MCP.md) | Global setup, tools, resource, and prompts |
 | [INTERCOM.md](INTERCOM.md) | The complete supervisor/executor procedure |
 | [AUTONOMY.md](AUTONOMY.md) | Automatic handoffs, limits, cancellation, and Desktop hooks |
-| [TESTING.md](TESTING.md) | Tester walkthrough, reversed roles, bypass checks, and bug reports |
-| [DISTRIBUTION.md](DISTRIBUTION.md) | Private distribution, upgrades, and removal |
+| [TESTING.md](TESTING.md) | CLI-only and live-agent walkthroughs, reversed roles, bypass checks, and bug reports |
+| [DISTRIBUTION.md](DISTRIBUTION.md) | Installation, upgrades, removal, and maintainer release checks |
 | [SECURITY.md](SECURITY.md) | Local trust boundary and data handling |
 | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | Font and agent-logo attribution |
 | [CHANGELOG.md](CHANGELOG.md) | Release history |
 
-This preview is for trusted internal testers. The CLI and MCP share one local SQLite store; they are not a hosted messaging service. No public-source license has been selected.
+The CLI and MCP share one local SQLite store; Claudex is not a hosted messaging service. For a reproducible bug, [open an issue](https://github.com/namipsg/claudex/issues) using the guidance in [TESTING.md](TESTING.md#report-an-issue). See [third-party notices and licensing status](THIRD_PARTY_NOTICES.md) for attribution and licensing details.

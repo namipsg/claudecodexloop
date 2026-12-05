@@ -1,6 +1,17 @@
-# Autonomous Intercom runs
+# Autonomous Claudex runs
 
 Intercom alternates supervisor and executor turns until the supervisor approves the milestone or a run limit stops the coordinator. Roles remain fixed per task. The task's notes, reports, and reviews use the existing shared database.
+
+## Before you start
+
+Complete the [installation](README.md#-get-started) and [global MCP setup](MCP.md) first. Manual feedback loops work without Desktop hooks. Choose autonomous mode only for a task with a concrete acceptance milestone and explicit limits.
+
+| Transport | What you need |
+| --- | --- |
+| Claude Desktop Code (default) | A signed-in local Code session, the scoped bridge hooks below, and a signed-in Codex CLI (on PATH or in a supported desktop bundle) |
+| Standalone CLI | Both the Claude Code and Codex CLIs installed and signed in; configure `--claude-transport cli` |
+
+General Claude Desktop chats are not Code sessions. Signing in to Claude Desktop does not by itself sign in a standalone Claude CLI. You do not need a separate Claude CLI sign-in when using the Desktop Code transport.
 
 ## Claude Desktop
 
@@ -58,15 +69,13 @@ These operations require the operator's task-level authorization. Approval and w
 Start the task using the usual `start` command, then configure and run its coordinator.
 
 ```sh
-intercom() {
-  "$INTERCOM_PYTHON" -B "$INTERCOM_ROOT/intercom.py" --db "$INTERCOM_DB" "$@"
-}
-
+source local/env.sh
+intercom start myproject-fix-42 --supervisor claude --executor codex --text "Fix issue 42 in /absolute/path/to/myproject and verify the specified regression test."
 intercom auto-configure myproject-fix-42 --project "/absolute/path/to/myproject" --text "The specified regression test passes." --max-seconds 1800 --max-rounds 5 --turn-timeout 300
 intercom auto-run myproject-fix-42
 ```
 
-Use `auto-status TASK` to inspect the journal and `auto-stop TASK` from another terminal to cancel. A foreground coordinator also handles Ctrl+C and SIGTERM.
+Replace the example project path, task ID, issue, and acceptance test with your own. The default Desktop transport needs the installed hooks and one initial join in the intended Claude Desktop Code session, as above. Keep the coordinator terminal running. Use `auto-status TASK` to inspect the journal and `auto-stop TASK` from another terminal to cancel; source `local/env.sh` in that terminal first. A foreground coordinator also handles Ctrl+C and SIGTERM.
 
 For standalone Claude CLI sessions, configure `--claude-transport cli`. Both CLIs must be signed in. `auto-check` checks Codex for the default Desktop transport. Use `auto-check --claude-transport cli` to check both standalone CLIs. It takes no task argument. Dedicated CLI sessions are resumed by their saved IDs on subsequent rounds. Their prompts grant no supervision bypass.
 

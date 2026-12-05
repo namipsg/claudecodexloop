@@ -1,10 +1,17 @@
-# Intercom MCP
+# Claudex MCP setup
 
-Register the local stdio server once at user scope for each agent. Every project then uses the shared store with a connection identity fixed at process startup.
+Register the local stdio server once at user scope for each agent. The connection is named `intercom`. Every project then uses the shared store with an agent identity fixed at process startup: `codex` for Codex and `claude` for Claude Code. Registration makes the tools available globally; it does not activate the workflow for every task.
 
 ## Generate configuration
 
-From the clone root:
+Start with Git and Python 3.11+ on macOS. If you have not cloned the project:
+
+```sh
+git clone https://github.com/namipsg/claudex.git
+cd claudex
+```
+
+Then, from the clone root:
 
 ```sh
 python3 -B scripts/bootstrap.py
@@ -12,9 +19,15 @@ source local/env.sh
 "$INTERCOM_PYTHON" -B scripts/doctor.py
 ```
 
-`local/mcp.codex.toml` and `local/mcp.claude.json` contain this clone's absolute interpreter/server/database paths. These files are private machine configuration and ignored by Git. A manually configured connection must use the virtual environment's `bin/python` entry point, not the system Python it links to.
+Expect `"ok": true` from doctor. It checks the local installation, not agent authentication or registration. `source local/env.sh` defines the `intercom` shell function and the `INTERCOM_ROOT`, `INTERCOM_PYTHON`, and `INTERCOM_DB` variables. Run it again in each new terminal before using the commands below.
+
+`local/mcp.codex.toml` and `local/mcp.claude.json` contain this clone's absolute interpreter/server/database paths. These are machine-local configuration files and ignored by Git. A manually configured connection must use the virtual environment's `bin/python` entry point, not the system Python it links to. Both agents must point to the same database. The database is created on the first task write; bootstrap does not need to create an empty one.
 
 ## Register globally
+
+Choose **one** registration method for each client. Do not add a second `intercom` entry if one is already configured; inspect and update that entry instead.
+
+### Option A: terminal commands
 
 For Codex, with the Codex CLI available:
 
@@ -22,19 +35,42 @@ For Codex, with the Codex CLI available:
 codex mcp add intercom -- "$INTERCOM_PYTHON" -B "$INTERCOM_ROOT/intercom_mcp.py" --db "$INTERCOM_DB" --agent codex
 ```
 
-Alternatively, merge the generated `local/mcp.codex.toml` section into `~/.codex/config.toml`. Preserve other servers and the user's model, effort and permission settings. [Codex MCP documentation](https://developers.openai.com/codex/mcp)
-
 For Claude Code:
 
 ```sh
 claude mcp add --scope user --transport stdio intercom -- "$INTERCOM_PYTHON" -B "$INTERCOM_ROOT/intercom_mcp.py" --db "$INTERCOM_DB" --agent claude
 ```
 
-Alternatively, merge the generated `mcpServers.intercom` entry from `local/mcp.claude.json` into `~/.claude.json`. This registration serves Claude Code, including local Code sessions in Claude Desktop. It is not a Claude Desktop general-chat connector. Preserve other settings. [Claude Code MCP documentation](https://code.claude.com/docs/en/mcp)
+These commands register the local server with the agent's identity; they do not install or sign in to the agent itself. Reference: [Codex MCP documentation](https://developers.openai.com/codex/mcp) and [Claude Code MCP documentation](https://code.claude.com/docs/en/mcp).
 
-If only the Desktop apps are installed, the manual configuration examples avoid requiring CLI executables on PATH. The autonomous runner separately discovers the installed Codex app's CLI.
+### Option B: Desktop apps or manual configuration
 
-Append `local/AGENTS.intercom.md` to `~/.codex/AGENTS.md` and `local/CLAUDE.intercom.md` to `~/.claude/CLAUDE.md`. Read the generated text first; append it once and preserve existing preferences. Reconnect MCP in each client, or reopen the agent session. Resolve any older project-local Intercom entries so both agents use the intended global registration and database.
+This method does not require `codex` or `claude` on your terminal's PATH. Open the generated files in a text editor, then merge the appropriate entry:
+
+| Client | Copy from | Merge into |
+| --- | --- | --- |
+| Codex | The complete `[mcp_servers.intercom]` table in `local/mcp.codex.toml` | `~/.codex/config.toml`, as a top-level TOML table |
+| Claude Code, including local Code sessions in Claude Desktop | The `intercom` object inside `mcpServers` in `local/mcp.claude.json` | The top-level `mcpServers` object in `~/.claude.json` |
+
+Create the destination directory/file if it does not exist. Keep existing servers and settings, including model, effort, and permissions. If a Claude configuration already exists, merge the entry rather than replacing the entire JSON document. The generated examples already contain the required paths; do not copy someone else's paths or launch commands.
+
+This Claude registration is for **Claude Code**, including local Code sessions in Desktop. It is not a general Claude Desktop chat connector. The autonomous runner separately discovers the installed Codex app's CLI.
+
+## Add workflow instructions
+
+Read `local/AGENTS.intercom.md` and append it once to `~/.codex/AGENTS.md`. Read `local/CLAUDE.intercom.md` and append it once to `~/.claude/CLAUDE.md`. Create missing files/directories, preserve existing preferences, and leave a blank line before each appended block.
+
+These instructions teach agents the fixed-role procedure, task-level activation, one-time bypass rule, and required report/review at the end of each enabled iteration.
+
+## Verify the connection
+
+Reconnect MCP in each client, or reopen the agent session. Ask each agent:
+
+> Read `intercom://workflow` and summarize how supervisor notes, execution reports, and reviews work. Do not create or claim a task.
+
+If the resource cannot be read, check that the server command uses `.venv-mcp/bin/python`, the generated paths still exist, and the client loaded the global entry. Resolve older project-local `intercom` entries that could override the intended connection. Re-run doctor for installation problems; it does not prove that a running client has reloaded its MCP configuration.
+
+Continue with the [first task in the README](README.md#-try-your-first-task). Desktop bridge hooks are optional and only needed for [autonomous handoffs](AUTONOMY.md).
 
 ## Tools, resource and prompts
 

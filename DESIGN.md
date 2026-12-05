@@ -8,6 +8,7 @@ This redesign uses [UI UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro
 
 ## Visual system
 
+- The project logo is the dashboard's three-bar communication mark. `docs/images/claudex-logo.svg` provides the same geometry with a fixed blue/white palette for the README, including in light and dark GitHub themes.
 - Use a neutral slate workspace with blue for navigation, focus and active autonomous runs.
 - Keep green, amber and red for labeled success, review and attention states. Every state includes text.
 - Use locally served Fira Sans for the interface and system monospace for session IDs and code. Font files include their SIL Open Font License in `web/fonts/OFL.txt`.

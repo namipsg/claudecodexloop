@@ -1,4 +1,4 @@
-name: Internal release checks
+name: Release checks
 on:
   push:
   pull_request:
@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: ${{ matrix.python }}
-      - name: Bootstrap isolated tester state
+      - name: Bootstrap isolated local state
         run: python -B scripts/bootstrap.py --state-dir "$RUNNER_TEMP/intercom-state"
       - name: Check installation
         run: .venv-mcp/bin/python -B scripts/doctor.py
