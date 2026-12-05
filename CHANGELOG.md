@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add a step-by-step installation guide with explicit Desktop, CLI, and mixed paths, and clarify the separate transport choice for autonomous runs.
 - Update the public README and setup, testing, security, and distribution guides; add the project logo at the beginning of the README and a CLI-only feedback-loop walkthrough.
 - Make Codex executable-discovery tests independent of installed desktop apps, so CI can run the complete suite without skips.
 - Introduce Claudex in the README with a setup walkthrough, example prompts, a feedback-loop diagram, and light/dark dashboard screenshots using sample data.

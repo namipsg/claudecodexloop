@@ -2,6 +2,8 @@
 
 Register the local stdio server once at user scope for each agent. The connection is named `intercom`. Every project then uses the shared store with an agent identity fixed at process startup: `codex` for Codex and `claude` for Claude Code. Registration makes the tools available globally; it does not activate the workflow for every task.
 
+**Installing for the first time?** Start with [INSTALL.md](INSTALL.md), which separates Desktop, terminal CLI, and mixed setups. This page is the configuration and tool reference.
+
 ## Generate configuration
 
 Start with Git and Python 3.11+ on macOS. If you have not cloned the project:
@@ -26,6 +28,8 @@ Expect `"ok": true` from doctor. It checks the local installation, not agent aut
 ## Register globally
 
 Choose **one** registration method for each client. Do not add a second `intercom` entry if one is already configured; inspect and update that entry instead.
+
+The registration method does not choose where you use the agent. Terminal registration commands and manual file edits configure the same global connection. Desktop users can use the commands if the matching agent CLI is installed; the generated-file method also works when that CLI is absent from PATH. Neither method selects autonomous transport; that is chosen [per run](AUTONOMY.md#before-you-start).
 
 ### Option A: terminal commands
 

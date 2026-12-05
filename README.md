@@ -35,73 +35,87 @@ Use manual handoffs when you want to direct each turn, or explicitly enable an a
 
 ## 🚀 Get started
 
-You can clone the public repository without an invitation or a GitHub account.
+**Install Claudex once, then choose where you want to use Claude Code and Codex.** Claudex runs locally as a Python tool and an MCP server; its dashboard opens in your browser. The Desktop/CLI choice below refers to the **agent clients**.
 
-- **macOS** is the documented and CI-tested platform. Other platforms have not yet been validated; the login service is macOS-specific.
-- Install [Git](https://git-scm.com/downloads) and [Python 3.11 or newer](https://www.python.org/downloads/). Check them with `git --version` and `python3 --version`. CI runs Python 3.11 and 3.12.
-- For agent collaboration, install and sign in to [Claude Code](https://code.claude.com/docs/en/setup) and [Codex](https://openai.com/codex/). Claude Code in the Claude Desktop app is supported. Claudex uses each agent's own access and permissions.
+### 1. Choose your setup
 
-You can install the tool, run its tests, and try the [CLI-only walkthrough](TESTING.md#cli-only-feedback-loop) without starting a model session. For live agent setup, continue through all three steps below.
+| Where you want to work | Choose | What you need |
+| --- | --- | --- |
+| In the Claude and Codex desktop apps | **[Desktop setup](INSTALL.md#path-a-desktop-apps)** | Claude Desktop's local **Code** session and a local Codex desktop session. Agent CLIs on PATH are optional for manual handoffs. |
+| In terminal windows | **[CLI setup](INSTALL.md#path-b-terminal-clis)** | The `claude` and `codex` commands, both signed in. |
+| One agent in an app, the other in a terminal | **[Mixed setup](INSTALL.md#path-c-one-desktop-app-and-one-cli)** | Use the Desktop instructions for one agent and CLI instructions for the other. |
+| Just try the coordination tool before connecting agents | **[CLI-only demo](TESTING.md#cli-only-feedback-loop)** | Install Claudex below, then follow the demo. No model session is needed. |
 
-### 1. Install your own copy
+**If you already use both desktop apps, start with Desktop setup.** All setups use the same local database and dashboard. Both agents must run locally on the same Mac and have access to your project folder. Use Claude's **Code** session for this workflow.
+
+Start with manual handoffs. Once they work, you can separately choose [autonomous handoffs](#-reduce-the-back-and-forth). In autonomous mode, Codex runs as a dedicated CLI worker even when you normally use its desktop app.
+
+### 2. Install Claudex — the same steps for every setup
+
+On macOS, open **Terminal** from Applications → Utilities. Check the prerequisites:
 
 ```sh
+git --version
+python3 --version
+```
+
+You need Git and **Python 3.11 or newer**. If Git is missing, follow the macOS developer-tools installation prompt or [install Git](https://git-scm.com/downloads). If Python is missing or too old, install it from [python.org](https://www.python.org/downloads/), reopen Terminal, and check again. CI runs Python 3.11 and 3.12; other platforms have not yet been validated.
+
+Choose a permanent folder for the install. For a first installation, paste this block into Terminal:
+
+```sh
+mkdir -p "$HOME/Developer"
+cd "$HOME/Developer"
 git clone https://github.com/namipsg/claudex.git
 cd claudex
+```
+
+**Already cloned it?** Open Terminal in that existing `claudex` folder and skip the clone block. No GitHub account or invitation is required.
+
+Then install the dependencies and check the result:
+
+```sh
 python3 -B scripts/bootstrap.py
 source local/env.sh
 "$INTERCOM_PYTHON" -B scripts/doctor.py
 ```
 
-If `python3 --version` is older than 3.11, use a newer interpreter for bootstrap, for example `python3.12 -B scripts/bootstrap.py`.
+If your newer Python is named `python3.12`, use `python3.12 -B scripts/bootstrap.py` for the first command. You do not need to activate the virtual environment or install MCP packages separately.
 
-The doctor command should finish with `"ok": true`. It checks dependencies, generated configuration, and bundled assets; it does not check agent sign-in or MCP registration.
+**Expected result:** doctor prints `"ok": true`. It checks the local installation; agent sign-in and connection checks come next. Bootstrap creates `.venv-mcp` and the machine-specific files in ignored `local/`. Your default task store is `~/Library/Application Support/Intercom/intercom.sqlite3`.
 
-Bootstrap creates `.venv-mcp`, installs the pinned dependencies, and generates machine-specific configuration in ignored `local/`. On macOS, your task database defaults to `~/Library/Application Support/Intercom/intercom.sqlite3`. To choose its location, pass `--state-dir /absolute/local/state-directory` to bootstrap.
+Keep the clone in its installed location because connections use absolute paths. [INSTALL.md](INSTALL.md#what-the-installer-creates) explains the files, custom state locations, and common installation errors.
 
-It leaves agent registration, Desktop hooks, and login startup for you to enable below. Each installation gets its own local store. **Git shares the tool's source; it does not sync tasks or agent conversations.** Both agents on your machine must use the same database. Keep the clone in its installed location because generated connections use absolute paths.
+### 3. Connect the agent clients you chose
 
-### 2. Connect both agents once
+Follow **one** of these step-by-step paths:
 
-If the `codex` and `claude` commands are available in your terminal, run:
+- **[Desktop apps](INSTALL.md#path-a-desktop-apps):** open the generated configuration files, merge them into the two global client settings, and reopen the apps. You can do this without a `claude` or `codex` terminal command.
+- **[Terminal CLIs](INSTALL.md#path-b-terminal-clis):** install/sign in to both agent CLIs, then run the two MCP registration commands.
+- **[Mixed](INSTALL.md#path-c-one-desktop-app-and-one-cli):** combine the relevant instructions, once for each agent.
 
-```sh
-# Codex: a user-wide connection available across projects
-codex mcp add intercom -- "$INTERCOM_PYTHON" -B "$INTERCOM_ROOT/intercom_mcp.py" --db "$INTERCOM_DB" --agent codex
+Each path finishes by adding the generated agent instructions and checking that **both** agents can read `intercom://workflow`. Registration is global and only needs to be done once per client. You still enable Claudex for each task yourself. Basic setup does not install autonomous hooks or login startup.
 
-# Claude Code: a user-wide connection, including local Code sessions in Desktop
-claude mcp add --scope user --transport stdio intercom -- "$INTERCOM_PYTHON" -B "$INTERCOM_ROOT/intercom_mcp.py" --db "$INTERCOM_DB" --agent claude
-```
+### 4. Open the dashboard — optional for every setup
 
-**Only have the Desktop apps?** Follow the [manual registration steps](MCP.md#option-b-desktop-apps-or-manual-configuration) using the generated `local/mcp.codex.toml` and `local/mcp.claude.json` files. The Claude connection is for **Code sessions**, not general Claude Desktop chats.
-
-Open these generated files and append their contents **once** to the corresponding global instruction files. Create the destination directory/file if needed, keep a blank line before the appended block, and preserve existing instructions:
-
-| Generated file | Append to |
-| --- | --- |
-| `local/AGENTS.intercom.md` | `~/.codex/AGENTS.md` |
-| `local/CLAUDE.intercom.md` | `~/.claude/CLAUDE.md` |
-
-Reconnect MCP or reopen each agent session. To check the connection, ask each agent: **“Read `intercom://workflow` and summarize the note, report, and review procedure without starting a task.”** Registration is global; you still choose whether to enable Claudex for each task.
-
-### 3. Open the dashboard
+In the same Terminal window:
 
 ```sh
 intercom visualize --open
 ```
 
-Visit **[localhost:8765](http://127.0.0.1:8765)**. This command stays in the foreground until Ctrl-C.
+Visit **[localhost:8765](http://127.0.0.1:8765)**. An empty thread list is normal before your first task. This command stays in the foreground until Ctrl-C. The dashboard is read-only and does not start agent work.
 
-For a dashboard that starts at macOS login and keeps running in the background, stop the foreground command first, then run:
+For automatic macOS login startup, stop the foreground command first, then run:
 
 ```sh
 intercom visualizer-service install
 intercom visualizer-service status
 ```
 
-Use `intercom visualizer-service uninstall` to stop it and remove login startup. The dashboard is read-only and does not start agent work.
+Use `intercom visualizer-service uninstall` to stop it and remove login startup.
 
-> **New terminal?** Run `source local/env.sh` from your clone again. It defines the `intercom` shell function and the `INTERCOM_*` variables used in this guide.
+> **New terminal?** First enter your clone folder (for the example above, `cd "$HOME/Developer/claudex"`) and run `source local/env.sh`. This defines the `intercom` shell function and the `INTERCOM_*` variables. [INSTALL.md](INSTALL.md) is the complete installation checklist.
 
 ## 🤝 Try your first task
 
@@ -135,7 +149,14 @@ Approval closes the task. Requested changes become the **next round's note**; re
 
 Autonomous mode delivers subsequent handoffs after an initial attachment. You still define the task, acceptance milestone, and limits.
 
-For **Claude Desktop Code**, enable the scoped bridge once:
+Choose the transport based on **where Claude will run**:
+
+| Autonomous setup | Claude runs in | Codex runs in | Setup |
+| --- | --- | --- | --- |
+| **Desktop transport** (default) | Your attached Claude Desktop Code session | A dedicated, resumable Codex CLI session | [Desktop autonomy](AUTONOMY.md#claude-desktop) |
+| **CLI transport** | A dedicated Claude CLI session | A dedicated Codex CLI session | [CLI autonomy](AUTONOMY.md#standalone-cli-transport) |
+
+For **Desktop transport**, enable the scoped bridge once:
 
 ```sh
 intercom auto-install-desktop-hooks
@@ -151,7 +172,7 @@ If you start the run from Codex, send this **once** in the intended Claude Deskt
 
 The earliest stop condition wins. A limit or blocker stops handoffs and leaves the saved task available for inspection; it does not approve the task. Cancelling a Desktop run ends automatic handoffs at hook boundaries. Use the app's Stop action to interrupt an already-running response or tool.
 
-Codex needs an authenticated CLI, either on PATH or in a supported desktop bundle. Standalone Claude CLI transport is optional and needs its own CLI sign-in. See [AUTONOMY.md](AUTONOMY.md) for all limits, status/stop commands, transport options, and hook removal.
+For **CLI transport**, install/sign in to both agent CLIs and select `claude_transport="cli"` when starting a run through MCP, or `--claude-transport cli` when configuring it through the terminal. It needs no Desktop bridge hooks or Desktop join step. See [AUTONOMY.md](AUTONOMY.md) for complete instructions, limits, and cancellation.
 
 ## 🛠️ Common questions
 
@@ -182,7 +203,8 @@ Before updating, stop active autonomous runs, let agent turns finish, and back u
 
 | Guide | Read it for |
 | --- | --- |
-| [MCP.md](MCP.md) | Global setup, tools, resource, and prompts |
+| [INSTALL.md](INSTALL.md) | Start here: Desktop, CLI, or mixed setup with checkpoints |
+| [MCP.md](MCP.md) | Global configuration reference, tools, resource, and prompts |
 | [INTERCOM.md](INTERCOM.md) | The complete supervisor/executor procedure |
 | [AUTONOMY.md](AUTONOMY.md) | Automatic handoffs, limits, cancellation, and Desktop hooks |
 | [TESTING.md](TESTING.md) | CLI-only and live-agent walkthroughs, reversed roles, bypass checks, and bug reports |

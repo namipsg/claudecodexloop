@@ -6,12 +6,16 @@ Intercom alternates supervisor and executor turns until the supervisor approves 
 
 Complete the [installation](README.md#-get-started) and [global MCP setup](MCP.md) first. Manual feedback loops work without Desktop hooks. Choose autonomous mode only for a task with a concrete acceptance milestone and explicit limits.
 
+**The transport selects where Claude runs, not which Claudex package to install.** Choose `desktop` for an attached Claude Desktop Code session, or `cli` for a standalone Claude CLI worker. Codex uses a dedicated CLI worker in both cases; an autonomous run does not take over your existing Codex Desktop conversation.
+
 | Transport | What you need |
 | --- | --- |
 | Claude Desktop Code (default) | A signed-in local Code session, the scoped bridge hooks below, and a signed-in Codex CLI (on PATH or in a supported desktop bundle) |
 | Standalone CLI | Both the Claude Code and Codex CLIs installed and signed in; configure `--claude-transport cli` |
 
-General Claude Desktop chats are not Code sessions. Signing in to Claude Desktop does not by itself sign in a standalone Claude CLI. You do not need a separate Claude CLI sign-in when using the Desktop Code transport.
+General Claude Desktop chats are not Code sessions. Signing in to Claude Desktop does not by itself sign in a standalone Claude CLI. You do not need a separate Claude CLI sign-in when using the Desktop Code transport. [INSTALL.md](INSTALL.md#path-b-terminal-clis) gives CLI installation and sign-in commands.
+
+For `desktop`, follow [Claude Desktop](#claude-desktop) below. For `cli`, go directly to [Standalone CLI transport](#standalone-cli-transport); no Desktop hooks or join prompt are needed. The default is `desktop`, so **CLI-only users must explicitly select `cli` when starting/configuring the run**.
 
 ## Claude Desktop
 
@@ -64,9 +68,9 @@ Only one coordinator owns a run, and a Claude Desktop session can attach to one 
 
 These operations require the operator's task-level authorization. Approval and work reports use the existing `review_report` and `submit_report` tools.
 
-## CLI
+## Desktop transport from Terminal
 
-Start the task using the usual `start` command, then configure and run its coordinator.
+You can start a **Desktop-transport** run from Terminal. It still needs Claude Desktop's bridge hooks and one initial join. Replace the example task ID, project path, issue, and acceptance test before running these commands:
 
 ```sh
 source local/env.sh
@@ -77,13 +81,46 @@ intercom auto-run myproject-fix-42
 
 Replace the example project path, task ID, issue, and acceptance test with your own. The default Desktop transport needs the installed hooks and one initial join in the intended Claude Desktop Code session, as above. Keep the coordinator terminal running. Use `auto-status TASK` to inspect the journal and `auto-stop TASK` from another terminal to cancel; source `local/env.sh` in that terminal first. A foreground coordinator also handles Ctrl+C and SIGTERM.
 
-For standalone Claude CLI sessions, configure `--claude-transport cli`. Both CLIs must be signed in. `auto-check` checks Codex for the default Desktop transport. Use `auto-check --claude-transport cli` to check both standalone CLIs. It takes no task argument. Dedicated CLI sessions are resumed by their saved IDs on subsequent rounds. Their prompts grant no supervision bypass.
+`auto-check` checks Codex for the default Desktop transport. It takes no task argument:
 
 ```sh
 intercom auto-check
 ```
 
 Codex discovery checks the shell PATH and the local desktop app's bundled CLI locations. Claude Desktop runs check Codex authentication only. Its Claude session uses the app's existing sign-in.
+
+## Standalone CLI transport
+
+Use this when Claude should run as a standalone CLI worker. Install/sign in to both agent CLIs using [Path B](INSTALL.md#path-b-terminal-clis). Desktop apps do not need to be open, and Desktop hooks are not used.
+
+### 1. Check both CLIs
+
+From the Claudex clone folder:
+
+```sh
+source local/env.sh
+intercom auto-check --claude-transport cli
+```
+
+Resolve missing executables or authentication failures before starting the run. `claude auth login` and `codex login` are the sign-in commands; a Desktop login alone is not the readiness check.
+
+### 2. Start the run with CLI transport explicitly selected
+
+When starting through MCP, use a prompt like:
+
+> Enable Intercom for `myproject-cli-fix` in `/absolute/path/to/myproject`. Claude supervises and Codex executes. Fix issue 42 and verify the specified regression test. Start an autonomous run with **`claude_transport="cli"`**, that test passing as the milestone, a 30-minute limit, five rounds, and a five-minute timeout for each turn.
+
+Or start it directly from Terminal. Replace the example path, task ID, issue, and acceptance test first:
+
+```sh
+intercom start myproject-cli-fix --supervisor claude --executor codex --text "Fix issue 42 in /absolute/path/to/myproject and verify the specified regression test."
+intercom auto-configure myproject-cli-fix --project "/absolute/path/to/myproject" --text "The specified regression test passes." --claude-transport cli --max-seconds 1800 --max-rounds 5 --turn-timeout 300
+intercom auto-run myproject-cli-fix
+```
+
+Keep the foreground coordinator terminal open. It starts dedicated agent sessions and resumes their saved IDs on subsequent rounds; no initial Desktop join is needed. Use `intercom auto-status myproject-cli-fix` to inspect it and `intercom auto-stop myproject-cli-fix` from another prepared terminal to stop it. Each round still saves a report and a review. CLI worker prompts grant no supervision bypass.
+
+## Custom adapters and hooks
 
 For a trusted custom adapter or a deterministic test fixture, `--agent-commands FILE` accepts JSON argument lists keyed by `claude` and `codex`. Commands receive the prompt on stdin and task/run/action context through the `INTERCOM_*` environment variables. They must save the required update in Intercom and return a nonzero exit code on failure. Commands execute directly without a shell.
 

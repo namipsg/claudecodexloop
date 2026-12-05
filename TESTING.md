@@ -40,7 +40,7 @@ Expect the final status to be `closed`. History should contain one note, one rep
 
 ## Prepare live-agent checks
 
-Keep one disposable project directory for live tests. Follow [MCP.md](MCP.md) to register both global connections and add the agent instructions first. In the following prompts, use your disposable project's absolute path and a unique task ID. Send each prompt to the indicated agent after the preceding reply.
+Keep one disposable project directory for live tests. Complete your Desktop, CLI, or mixed setup in [INSTALL.md](INSTALL.md), including both global connections and the agent instructions. In the following prompts, use your disposable project's absolute path and a unique task ID. Send each prompt to the indicated agent in its chosen app/terminal after the preceding reply.
 
 ## Claude supervises, Codex executes
 

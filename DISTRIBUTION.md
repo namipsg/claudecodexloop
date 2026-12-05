@@ -1,6 +1,6 @@
 # Installation, updates, and releases
 
-Claudex is available from the public [namipsg/claudex](https://github.com/namipsg/claudex) repository. The supported setup is macOS with Git and Python 3.11+. See [third-party notices and licensing status](THIRD_PARTY_NOTICES.md) for asset attribution and project licensing information.
+Claudex is available from the public [namipsg/claudex](https://github.com/namipsg/claudex) repository. The supported setup is macOS with Git and Python 3.11+. For a first installation, follow [INSTALL.md](INSTALL.md) to choose Desktop, terminal CLI, or mixed agent clients. All three use the same Claudex installation. See [third-party notices and licensing status](THIRD_PARTY_NOTICES.md) for asset attribution and project licensing information.
 
 ## Install from Git
 
