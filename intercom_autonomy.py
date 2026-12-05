@@ -331,14 +331,16 @@ def claude_binary():
     return str(candidates[0]) if candidates else None
 
 
-def codex_binary():
+def codex_binary(*, applications=None, home=None):
     binary = shutil.which("codex")
     if binary:
         return binary
+    applications = Path(applications) if applications is not None else Path("/Applications")
+    home = Path(home) if home is not None else Path.home()
     for candidate in (
-        Path("/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"),
-        Path("/Applications/Codex.app/Contents/Resources/codex"),
-        Path.home() / ".codex/bin/codex",
+        applications / "ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",
+        applications / "Codex.app/Contents/Resources/codex",
+        home / ".codex/bin/codex",
     ):
         if candidate.is_file() and os.access(candidate, os.X_OK):
             return str(candidate)

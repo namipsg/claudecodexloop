@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Make Codex executable-discovery tests independent of installed desktop apps, so CI can run the complete suite without skips.
+- Introduce Claudex in the README with a setup walkthrough, example prompts, a feedback-loop diagram, and light/dark dashboard screenshots using sample data.
+
 ## 1.2.0-internal.1 · 5 December 2026
 
 First packaged internal Git release for macOS testers.

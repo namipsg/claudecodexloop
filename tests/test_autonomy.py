@@ -291,11 +291,40 @@ class AutonomousTests(unittest.TestCase):
 
     def test_codex_discovery_with_desktop_path(self):
         from unittest.mock import patch
-        bundle = Path("/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex")
-        if not bundle.is_file():
-            self.skipTest("The bundled Codex executable is unavailable on this host.")
-        with patch.dict(os.environ, {"PATH": "/usr/bin:/bin"}):
-            self.assertEqual(codex_binary(), str(bundle))
+        apps = self.project / "Applications"
+        bundle = apps / "ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
+        bundle.parent.mkdir(parents=True)
+        bundle.write_text("#!/bin/sh\nexit 0\n")
+        bundle.chmod(0o755)
+        with patch("intercom_autonomy.shutil.which", return_value=None):
+            self.assertEqual(codex_binary(applications=apps, home=self.project / "home"), str(bundle))
+
+    def test_codex_discovery_prefers_executable_on_path(self):
+        directory = self.project / "bin"
+        directory.mkdir()
+        executable = directory / "codex"
+        executable.write_text("#!/bin/sh\nexit 0\n")
+        executable.chmod(0o755)
+        from unittest.mock import patch
+        with patch.dict(os.environ, {"PATH": str(directory)}):
+            self.assertEqual(codex_binary(applications=self.project / "apps", home=self.project), str(executable))
+
+    def test_codex_discovery_skips_nonexecutable_bundle_and_checks_home(self):
+        from unittest.mock import patch
+        apps = self.project / "Applications"
+        bundle = apps / "Codex.app/Contents/Resources/codex"
+        bundle.parent.mkdir(parents=True)
+        bundle.write_text("not executable\n")
+        bundle.chmod(0o644)
+        home = self.project / "home"
+        executable = home / ".codex/bin/codex"
+        executable.parent.mkdir(parents=True)
+        executable.write_text("#!/bin/sh\nexit 0\n")
+        executable.chmod(0o755)
+        with patch("intercom_autonomy.shutil.which", return_value=None):
+            self.assertEqual(codex_binary(applications=apps, home=home), str(executable))
+            executable.unlink()
+            self.assertIsNone(codex_binary(applications=apps, home=home))
 
 
 if __name__ == "__main__":
