@@ -1,0 +1,38 @@
+# Operator state, credentials and generated machine configuration
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+.env
+.env.*
+.mcp.json
+.codex/
+.claude/
+local/
+data/
+handoffs/
+
+# Local evidence and disposable work
+AUTONOMY-VERIFICATION.md
+LIVE-TEST.md
+work/
+outputs/
+*.log
+*.bundle
+*.tar.gz
+*.zip
+
+# Python environments, caches and build outputs
+.venv*/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+*.egg-info/
+build/
+dist/
+.DS_Store

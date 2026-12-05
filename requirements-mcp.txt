@@ -1,0 +1,4 @@
+-c constraints.txt
+mcp==2.3.0
+pydantic==2.14.4
+typing-extensions==4.16.0

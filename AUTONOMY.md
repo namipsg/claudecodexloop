@@ -1,0 +1,95 @@
+# Autonomous Intercom runs
+
+Intercom alternates supervisor and executor turns until the supervisor approves the milestone or a run limit stops the coordinator. Roles remain fixed per task. The task's notes, reports, and reviews use the existing shared database.
+
+## Claude Desktop
+
+The default transport uses the authenticated local Code session in Claude Desktop. Codex runs in a dedicated resumable CLI session using its existing sign-in, model, effort, and permissions.
+
+From the clone root, run `source local/env.sh` after bootstrap. If you explicitly choose Desktop autonomy, install the scoped Claude hooks once using that environment. This changes Claude Code's user settings; bootstrap and tests do not install hooks.
+
+```sh
+intercom auto-install-desktop-hooks
+```
+
+The installer adds Intercom handlers for `PostToolUse`, `Stop`, `StopFailure`, and `SessionEnd` in `~/.claude/settings.json`. The start/join tool hook binds the actual session ID. The Stop handler waits for the coordinator and delivers the next note, execution request, or review request to that session. Hooks return immediately in unrelated sessions. Session failure ends the run with an attention reason.
+
+Reload Intercom in open clients to discover the new tools, and reopen the Claude Code session to load the hooks. Keep that session open during the run. Claude's existing permission prompts still apply.
+
+Send a prompt like this in Claude Code.
+
+> Enable Intercom for `myproject-fix-42` in `/absolute/path/to/myproject`. Claude supervises and Codex executes. The task is to fix issue 42 and verify the specified regression test. Start an autonomous run with that test passing as the milestone, a 30-minute limit, five rounds, and a five-minute timeout for each turn.
+
+If Codex starts the run, send one initial message in the intended Claude Desktop Code session.
+
+> Join the autonomous Intercom run for `myproject-fix-42` using `join_autonomous_run`, then follow its delivered actions.
+
+After attachment, Intercom delivers the subsequent handoffs. Claude can also be the executor with Codex supervising.
+
+## Limits and completion
+
+| Setting | Default | Behavior |
+| --- | --- | --- |
+| `max_seconds` | 1800 | Limits total elapsed run time from coordinator startup, including waits |
+| `max_rounds` | 5 | Counts execution rounds from the task's current round, allowing a review after each report |
+| `stagnation_limit` | 2 | Stops after this many consecutive identical change requests, ignoring case and whitespace |
+| `turn_timeout_seconds` | 300 | Bounds each agent turn, including waiting for the attached Desktop session |
+| `milestone` | Required | Acceptance checks the supervisor must inspect before recording approval |
+
+The earliest stop condition wins. A requested change on the final allowed round remains saved as the next note for later operator-directed work. An autonomous run reaching its limit does not approve the underlying task.
+
+Desktop runs support up to 3500 seconds with the installed one-hour Stop hook timeout. During a Codex or standalone Claude CLI turn, timeout or cancellation terminates the owned process group, including child commands. For the existing Claude Desktop session, limits end automatic handoffs at hook boundaries. An active Desktop model response or tool command remains under the app's control. Use the app's Stop action to interrupt that work immediately.
+
+The coordinator stores its state, deadline, session IDs, stop reason, and dispatch journal in SQLite. State-changing task writes generate events in the same transaction. Each run/round/action can be dispatched once. A restarted coordinator can continue from saved state after a completed update. An ambiguous interrupted delivery ends with `needs_attention` for operator inspection.
+
+Only one coordinator owns a run, and a Claude Desktop session can attach to one active run at a time. Permission requests, failed agent turns, and a return without the required Intercom update end the run for inspection.
+
+## MCP tools
+
+- `start_autonomous_run` accepts the task ID, project path, milestone, and limits. It starts a bounded coordinator process. It defaults to `claude_transport="desktop"`.
+- `join_autonomous_run` attaches a Claude Desktop session through the scoped PostToolUse hook.
+- `get_autonomous_run` returns the current run and its dispatch journal.
+- `stop_autonomous_run` requests cancellation.
+
+These operations require the operator's task-level authorization. Approval and work reports use the existing `review_report` and `submit_report` tools.
+
+## CLI
+
+Start the task using the usual `start` command, then configure and run its coordinator.
+
+```sh
+intercom() {
+  "$INTERCOM_PYTHON" -B "$INTERCOM_ROOT/intercom.py" --db "$INTERCOM_DB" "$@"
+}
+
+intercom auto-configure myproject-fix-42 --project "/absolute/path/to/myproject" --text "The specified regression test passes." --max-seconds 1800 --max-rounds 5 --turn-timeout 300
+intercom auto-run myproject-fix-42
+```
+
+Use `auto-status TASK` to inspect the journal and `auto-stop TASK` from another terminal to cancel. A foreground coordinator also handles Ctrl+C and SIGTERM.
+
+For standalone Claude CLI sessions, configure `--claude-transport cli`. Both CLIs must be signed in. `auto-check` checks Codex for the default Desktop transport. Use `auto-check --claude-transport cli` to check both standalone CLIs. It takes no task argument. Dedicated CLI sessions are resumed by their saved IDs on subsequent rounds. Their prompts grant no supervision bypass.
+
+```sh
+intercom auto-check
+```
+
+Codex discovery checks the shell PATH and the local desktop app's bundled CLI locations. Claude Desktop runs check Codex authentication only. Its Claude session uses the app's existing sign-in.
+
+For a trusted custom adapter or a deterministic test fixture, `--agent-commands FILE` accepts JSON argument lists keyed by `claude` and `codex`. Commands receive the prompt on stdin and task/run/action context through the `INTERCOM_*` environment variables. They must save the required update in Intercom and return a nonzero exit code on failure. Commands execute directly without a shell.
+
+`auto-hook` accepts a JSON lifecycle event on stdin and records a signal only when attached `INTERCOM_RUN_ID` and `INTERCOM_TASK_ID` variables identify an active run. It can support additional task-scoped hook integrations.
+
+## Verification
+
+```sh
+.venv-mcp/bin/python -B -m unittest discover -s tests -v
+```
+
+The autonomous tests use deterministic agent subprocesses and invoke the real Desktop hook adapter. They cover both role assignments, milestone approval, the round cap, deadlines, turn timeouts, child cleanup, operator cancellation, duplicate coordinators, interrupted delivery, missing updates, repeated feedback, session binding, and hook isolation. They make no model calls.
+
+A live test additionally needs the Claude Desktop session to load the new MCP tools and hooks and accept the initial run or join prompt.
+
+## Remove the Desktop bridge
+
+In `~/.claude/settings.json`, remove only hook handlers whose command calls this installation's `intercom.py` with the `desktop-hook` subcommand. Preserve other hooks and settings. Reopen the Claude Code session afterward. Stop active runs before removing a loaded bridge.

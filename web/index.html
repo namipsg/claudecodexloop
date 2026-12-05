@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Threads · Intercom</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#content">Skip to content</a>
+  <aside class="sidebar">
+    <a class="brand" href="#/" aria-label="Intercom home">
+      <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="M10 10v12m6-15v18m6-15v12" stroke="var(--on-accent)" stroke-width="2.5" stroke-linecap="round"/></svg>
+      <span>intercom<span class="brand-caption">Claude + Codex</span></span>
+    </a>
+    <div class="nav-label">Workspace</div>
+    <nav id="navigation" aria-label="Thread status"></nav>
+    <div class="workspace">
+      <span class="workspace-icon" aria-hidden="true">I</span>
+      <div><strong>Shared workspace</strong><span id="database-name">Connecting…</span></div>
+    </div>
+  </aside>
+  <main id="content" tabindex="-1">
+    <header class="topbar">
+      <div class="breadcrumbs"><span>Workspace</span><span class="breadcrumb-divider" aria-hidden="true">/</span><a href="#/">Threads</a><span id="detail-crumb" hidden>Thread detail</span></div>
+      <div class="sync-controls">
+        <span class="connection"><span class="connection-dot" aria-hidden="true"></span><span id="sync-status" role="status" aria-atomic="true">Connecting…</span></span>
+        <label class="live-control"><input id="auto-refresh" type="checkbox" checked><span class="switch" aria-hidden="true"></span>Live updates</label>
+        <button id="refresh" class="icon-button" aria-label="Refresh" title="Refresh"></button>
+        <span class="control-divider" aria-hidden="true"></span>
+        <button id="theme-toggle" class="appearance-button" aria-label="Dark mode" aria-pressed="false" title="Switch to dark theme"><span>Dark mode</span></button>
+      </div>
+    </header>
+    <div id="error" class="error-banner" role="alert" hidden></div>
+    <section id="list-view" class="view">
+      <div class="page-heading"><div><h1>Threads<span class="heading-count" id="thread-total">0</span></h1><p>Follow the work, from the first note to the final review.</p></div><span class="workspace-tag">Claude <span aria-hidden="true">↔</span> Codex</span></div>
+      <section id="live-runs" aria-label="Active autonomous runs" hidden></section>
+      <div class="section-heading"><h2 id="list-heading">All threads</h2><span id="list-description">Loading conversations…</span></div>
+      <div class="list-controls">
+        <label class="search-control"><span class="sr-only">Search threads and projects</span><span id="search-icon" aria-hidden="true"></span><input id="search" type="search" placeholder="Search threads, briefs, or projects…" autocomplete="off"><kbd aria-hidden="true">/</kbd></label>
+        <label class="select-control"><span>Supervisor</span><select id="supervisor" aria-label="Filter by supervisor"><option value="">All agents</option><option value="claude">Claude</option><option value="codex">Codex</option></select></label>
+        <label class="select-control"><span>Sort by</span><select id="sort" aria-label="Sort threads"><option value="active">Active work first</option><option value="recent">Recent activity</option><option value="name">Name</option></select></label>
+      </div>
+      <div class="thread-table">
+        <div class="table-heading" aria-hidden="true"><span>Thread</span><span>Supervisor → Executor</span><span>Status</span><span>Updated</span><span></span></div>
+        <div id="thread-list" aria-label="Intercom threads"><div class="loading-state">Loading threads…</div></div>
+      </div>
+      <div class="list-bottom"><p class="list-footer" id="list-footer"></p><span class="read-only-note">Read-only view · Updates every 3 seconds</span></div>
+    </section>
+    <section id="detail-view" class="view" hidden>
+      <a href="#/" class="back-link"><span id="back-icon" aria-hidden="true"></span>Back to threads</a>
+      <div id="thread-detail"></div>
+    </section>
+  </main>
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

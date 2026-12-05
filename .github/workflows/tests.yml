@@ -1,0 +1,25 @@
+name: Internal release checks
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.11', '3.12']
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Bootstrap isolated tester state
+        run: python -B scripts/bootstrap.py --state-dir "$RUNNER_TEMP/intercom-state"
+      - name: Check installation
+        run: .venv-mcp/bin/python -B scripts/doctor.py
+      - name: Verify the full release
+        run: .venv-mcp/bin/python -B scripts/check_release.py
