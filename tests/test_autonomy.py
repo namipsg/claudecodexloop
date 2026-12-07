@@ -177,6 +177,7 @@ class AutonomousTests(unittest.TestCase):
 
     def test_legacy_task_updates_create_transactional_events(self):
         run = self.configure()
+        self.auto.stop("task")
         self.store.post_note("task", "claude", 1, "Verify it.")
         self.store.begin("task", "codex", 1)
         with self.assertRaises(IntercomError):
@@ -200,8 +201,8 @@ class AutonomousTests(unittest.TestCase):
         self.configure(claude_transport="desktop")
         attached = desktop_hook(self.db, {
             "hook_event_name": "PostToolUse", "session_id": "desktop-session",
-            "tool_name": "mcp__intercom__join_autonomous_run", "tool_input": {"task_id": "task"},
-            "tool_response": {"isError": False},
+            "tool_name": "mcp__intercom__join_autonomous_run", "tool_input": {"task_id": "task", "run_id": self.auto.status("task")["id"]},
+            "tool_response": {"isError": False, "id": self.auto.status("task")["id"]},
         })
         self.assertIn("attached", attached["hookSpecificOutput"]["additionalContext"])
         self.assertEqual(desktop_hook(self.db, {"session_id": "other", "hook_event_name": "Stop"}), {})
@@ -217,21 +218,21 @@ class AutonomousTests(unittest.TestCase):
             snapshot = self.store.status("task")
             number = snapshot["round"]["number"]
             if action == "note":
-                self.store.post_note("task", "claude", number, "Verify result.txt.")
+                self.store.post_note("task", "claude", number, "Verify result.txt.", run_id=self.auto.status("task")["id"])
             elif number == 1:
-                self.store.review("task", "claude", number, "request-changes", "Verify the second case.")
+                self.store.review("task", "claude", number, "request-changes", "Verify the second case.", run_id=self.auto.status("task")["id"])
             else:
                 self.assertEqual((self.project / "result.txt").read_text(), "first\nsecond\n")
-                self.store.review("task", "claude", number, "approve", "Verified both lines.")
+                self.store.review("task", "claude", number, "approve", "Verified both lines.", run_id=self.auto.status("task")["id"])
         worker.wait(timeout=5)
         self.assertEqual(self.auto.status("task")["state"], "completed")
         self.assertEqual(desktop_hook(self.db, {"hook_event_name": "Stop", "session_id": "desktop-session"}), {})
 
     def test_desktop_bridge_rejects_rebinding_and_detects_missing_update(self):
         self.configure(claude_transport="desktop")
-        self.auto.bind_desktop("task", "desktop")
+        self.auto.bind_desktop("task", "desktop", self.auto.status("task")["id"])
         with self.assertRaises(IntercomError) as context:
-            self.auto.bind_desktop("task", "another-session")
+            self.auto.bind_desktop("task", "another-session", self.auto.status("task")["id"])
         self.assertEqual(context.exception.code, "session_bound")
         worker = self.start_worker()
         self.wait_for(lambda: bool(self.auto.status("task")["dispatches"]))
@@ -248,7 +249,7 @@ class AutonomousTests(unittest.TestCase):
         self.auto = AutonomousStore(self.db)
         self.store.start("task", "codex", "claude", "Verify result.txt.")
         self.configure(claude_transport="desktop")
-        self.auto.bind_desktop("task", "desktop-executor")
+        self.auto.bind_desktop("task", "desktop-executor", self.auto.status("task")["id"])
         worker = self.start_worker()
         for number in (1, 2):
             self.wait_for(lambda: any(
@@ -258,9 +259,9 @@ class AutonomousTests(unittest.TestCase):
             response = desktop_hook(self.db, {"hook_event_name": "Stop", "session_id": "desktop-executor"})
             self.assertEqual(response["decision"], "block")
             self.assertIn("executor", response["reason"])
-            self.store.begin("task", "claude", number)
+            self.store.begin("task", "claude", number, run_id=self.auto.status("task")["id"])
             (self.project / "result.txt").write_text("first\n" if number == 1 else "first\nsecond\n")
-            self.store.post_report("task", "claude", number, "Verified result.txt.")
+            self.store.post_report("task", "claude", number, "Verified result.txt.", run_id=self.auto.status("task")["id"])
         worker.wait(timeout=5)
         self.assertEqual(self.auto.status("task")["state"], "completed")
         self.assertFalse(any(row["bypassed"] for row in self.store.history("task")["rounds"]))
@@ -279,9 +280,24 @@ class AutonomousTests(unittest.TestCase):
         self.assertEqual(parsed["permissions"], {"defaultMode": "manual"})
         self.assertEqual(len(parsed["hooks"]["Stop"]), 1)
 
+    def test_existing_hook_timeout_is_upgraded_in_place(self):
+        settings = self.project / "old-settings.json"
+        self.assertEqual(self.raw("auto-install-desktop-hooks", "--settings-file", str(settings)).returncode, 0)
+        old = json.loads(settings.read_text())
+        old["hooks"]["Stop"][0]["hooks"][0]["timeout"] = 600
+        old["model"] = "preserved-model"
+        old["permissions"] = {"defaultMode": "manual"}
+        settings.write_text(json.dumps(old))
+        self.assertEqual(self.raw("auto-install-desktop-hooks", "--settings-file", str(settings)).returncode, 0)
+        updated = json.loads(settings.read_text())
+        self.assertEqual(updated["hooks"]["Stop"][0]["hooks"][0]["timeout"], 3660)
+        self.assertEqual(updated["model"], old["model"])
+        self.assertEqual(updated["permissions"], old["permissions"])
+        self.assertEqual(len(updated["hooks"]["Stop"]), 1)
+
     def test_desktop_session_failure_stops_the_run(self):
         self.configure(claude_transport="desktop")
-        self.auto.bind_desktop("task", "desktop")
+        self.auto.bind_desktop("task", "desktop", self.auto.status("task")["id"])
         worker = self.start_worker()
         self.wait_for(lambda: bool(self.auto.status("task")["dispatches"]))
         self.assertEqual(desktop_hook(self.db, {"hook_event_name": "StopFailure", "session_id": "desktop"}), {})
@@ -298,6 +314,122 @@ class AutonomousTests(unittest.TestCase):
         bundle.chmod(0o755)
         with patch("intercom_autonomy.shutil.which", return_value=None):
             self.assertEqual(codex_binary(applications=apps, home=self.project / "home"), str(bundle))
+
+    def test_desktop_join_wait_does_not_consume_turn_or_run_budget(self):
+        self.store.post_note("task", "claude", 1, "Ready before the delayed join.")
+        run = self.configure(claude_transport="desktop", max_seconds=0.3,
+                             turn_timeout_seconds=0.2, join_timeout_seconds=3)
+        worker = self.start_worker()
+        self.wait_for(lambda: self.auto.status("task")["state"] == "awaiting_join")
+        time.sleep(0.4)  # Longer than both execution budgets; still no agent is attached.
+        pending = self.auto.status("task")
+        self.assertEqual(pending["state"], "awaiting_join")
+        self.assertEqual(pending["dispatches"], [])
+        self.assertIsNone(pending["started_at"])
+        self.assertIsNone(pending["deadline"])
+        self.assertIsNone(self.store.status("task")["round"]["started_at"])
+        self.auto.stop("task", run["id"])
+        worker.wait(timeout=5)
+
+    def test_hourly_defaults_and_budget_start_at_actual_attachment(self):
+        from unittest.mock import patch
+        run = self.auto.configure("task", self.project, "Verified output")
+        self.assertEqual((run["max_seconds"], run["turn_timeout_seconds"], run["join_timeout_seconds"]),
+                         (3600, 3600, 3600))
+        later = run["created_at"] + 900
+        with patch("intercom_autonomy.time.time", return_value=later):
+            attached = self.auto.bind_desktop("task", "actual-session", run["id"])
+        self.assertEqual(attached["started_at"], later)
+        self.assertEqual(attached["deadline"], later + 3600)
+        self.assertEqual(attached["attached_at"], later)
+
+    def test_expired_join_cannot_bind_or_redirect_to_replacement(self):
+        old = self.configure(claude_transport="desktop")
+        self.auto.stop("task", old["id"])
+        new = self.configure(claude_transport="desktop")
+        with self.assertRaises(IntercomError) as error:
+            self.auto.validate_join("task", old["id"])
+        self.assertEqual(error.exception.code, "run_finished")
+        response = desktop_hook(self.db, {"hook_event_name": "PostToolUse", "session_id": "stale-session",
+            "tool_name": "mcp__intercom__join_autonomous_run", "tool_input": {"task_id": "task", "run_id": old["id"]},
+            "tool_response": {"structuredContent": {"id": old["id"]}}})
+        self.assertIn("failed", response["hookSpecificOutput"]["additionalContext"])
+        self.assertIsNone(self.auto.status("task", new["id"])["claude_session"])
+        self.assertEqual(self.auto.status("task", new["id"])["dispatches"], [])
+
+    def test_join_admission_deadline_is_enforced(self):
+        from unittest.mock import patch
+        run = self.configure(claude_transport="desktop", join_timeout_seconds=1)
+        with patch("intercom_autonomy.time.time", return_value=run["join_deadline"] + 1):
+            for operation in (lambda: self.auto.validate_join("task", run["id"]),
+                              lambda: self.auto.bind_desktop("task", "late", run["id"])):
+                with self.assertRaises(IntercomError) as error:
+                    operation()
+                self.assertEqual(error.exception.code, "run_expired")
+        self.assertIsNone(self.auto.status("task")["claude_session"])
+
+    def test_legacy_task_only_join_response_cannot_attach_latest_run(self):
+        run = self.configure(claude_transport="desktop")
+        response = desktop_hook(self.db, {"hook_event_name": "PostToolUse", "session_id": "old-client",
+            "tool_name": "mcp__intercom__join_autonomous_run", "tool_input": {"task_id": "task"},
+            "tool_response": {"id": run["id"]}})
+        self.assertIn("run_id_required", response["hookSpecificOutput"]["additionalContext"])
+        self.assertIsNone(self.auto.status("task")["claude_session"])
+
+    def test_late_autonomous_report_is_fenced_after_expiry(self):
+        from unittest.mock import patch
+        run = self.configure()
+        owned = self.auto.claim("task", run["id"])
+        self.auto.dispatch(owned, 1, "note", "claude")
+        with self.assertRaises(IntercomError) as error:
+            self.store.post_note("task", "claude", 1, "unscoped")
+        self.assertEqual(error.exception.code, "run_context_required")
+        self.store.post_note("task", "claude", 1, "Current note", run_id=run["id"])
+        self.auto.dispatch(owned, 1, "execute", "codex")
+        self.store.begin("task", "codex", 1, run_id=run["id"])
+        dispatch = self.auto.status("task")["dispatches"][-1]
+        with patch("intercom_store.time.time", return_value=dispatch["started_at"] + run["turn_timeout_seconds"] + 0.1):
+            with self.assertRaises(IntercomError) as error:
+                self.store.post_report("task", "codex", 1, "Expired turn", run_id=run["id"])
+            self.assertEqual(error.exception.code, "stale_dispatch")
+        with self.auto.store._connect(write=True) as db:
+            db.execute("UPDATE autonomous_runs SET deadline=? WHERE id=?", (time.time() - 1, run["id"]))
+        with self.assertRaises(IntercomError) as error:
+            self.store.post_report("task", "codex", 1, "Late cached report", run_id=run["id"])
+        self.assertEqual(error.exception.code, "stale_run")
+        self.assertIsNone(self.store.status("task")["round"]["report"])
+
+    def test_attachment_timeout_is_separate_and_dispatches_nothing(self):
+        self.configure(claude_transport="desktop", join_timeout_seconds=0.25)
+        result = self.run_auto()
+        self.assertEqual((result["state"], result["reason"]), ("limit_reached", "attachment_timeout"))
+        self.assertEqual(result["dispatches"], [])
+
+    def test_existing_database_migrates_without_changing_old_limits(self):
+        # A previously released schema, without the attachment fields or waiting state.
+        with self.store._connect(write=True) as db:
+            db.execute("""CREATE TABLE autonomous_runs (
+                id TEXT PRIMARY KEY, task_id TEXT NOT NULL, project_path TEXT NOT NULL,
+                milestone TEXT NOT NULL, max_seconds REAL NOT NULL, max_rounds INTEGER NOT NULL,
+                stagnation_limit INTEGER NOT NULL, turn_timeout_seconds REAL NOT NULL,
+                first_round INTEGER NOT NULL, claude_transport TEXT NOT NULL DEFAULT 'desktop',
+                commands TEXT, state TEXT NOT NULL DEFAULT 'configured', reason TEXT,
+                created_at REAL NOT NULL, started_at REAL, deadline REAL, finished_at REAL,
+                stop_requested INTEGER NOT NULL DEFAULT 0, owner_pid INTEGER, owner_token TEXT,
+                claude_session TEXT, codex_session TEXT)""")
+            db.execute("CREATE UNIQUE INDEX one_active_run_per_task ON autonomous_runs(task_id) "
+                       "WHERE state IN ('configured','running','stopping')")
+            db.execute("INSERT INTO autonomous_runs(id,task_id,project_path,milestone,max_seconds,max_rounds,"
+                       "stagnation_limit,turn_timeout_seconds,first_round,state,created_at) "
+                       "VALUES('old','task',?,'Old milestone',3500,10,2,600,1,'limit_reached',?)",
+                       (str(self.project), time.time() - 10000))
+        new = self.configure(claude_transport="desktop")
+        old = self.auto.status("task", "old")
+        self.assertEqual((old["max_seconds"], old["turn_timeout_seconds"], old["state"]), (3500, 600, "limit_reached"))
+        with self.store._connect() as db:
+            index = db.execute("SELECT sql FROM sqlite_master WHERE name='one_active_run_per_task'").fetchone()[0]
+        self.assertIn("awaiting_join", index)
+        self.assertIsNotNone(new["join_deadline"])
 
     def test_codex_discovery_prefers_executable_on_path(self):
         directory = self.project / "bin"

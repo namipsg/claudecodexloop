@@ -42,7 +42,7 @@ const taskStates = {
   changes_requested: ["Changes requested", "amber"], closed: ["Completed", "green"],
 };
 const runStates = {
-  configured: ["Configured", "blue"], running: ["Running", "green"],
+  configured: ["Configured", "blue"], awaiting_join: ["Awaiting Claude join", "amber"], running: ["Running", "green"],
   stopping: ["Stopping", "amber"], completed: ["Completed", "green"],
   stopped: ["Stopped", ""], limit_reached: ["Limit reached", "amber"],
   needs_attention: ["Needs attention", "red"], started: ["Working", "blue"],
@@ -98,6 +98,7 @@ function attention(thread) {
 }
 
 function displayStatus(thread) {
+  if (thread.run?.state === "awaiting_join") return badge("awaiting_join", "run");
   return attention(thread) ? badge(thread.run.state, "run") : badge(thread.state);
 }
 
@@ -150,23 +151,25 @@ function renderNavigation() {
 function renderLiveRuns(threads) {
   const root = $("#live-runs");
   root.replaceChildren();
-  const running = threads.filter((thread) => ["configured", "running", "stopping"].includes(thread.run?.state));
+  const running = threads.filter((thread) => ["configured", "awaiting_join", "running", "stopping"].includes(thread.run?.state));
   root.hidden = !running.length;
   for (const thread of running) {
     const run = thread.run;
     const card = node("article", "live-run");
     const main = node("div");
     const label = node("div", "live-run-heading");
-    label.append(icon("runs"), node("span", "", run.state === "stopping" ? "Autonomous run stopping" : "Autonomous run active"));
+    const waiting = run.state === "awaiting_join" || (run.claude_transport === "desktop" && !run.claude_session && !run.started_at);
+    label.append(icon("runs"), node("span", "", waiting ? "Waiting for Claude Desktop attachment" : run.state === "stopping" ? "Autonomous run stopping" : "Autonomous run active"));
     const title = node("a", "live-run-title", thread.id);
     title.href = `#/thread/${encodeURIComponent(thread.id)}`;
     const action = { awaiting_note: `${agents[thread.supervisor]} preparing a note`, ready: `${agents[thread.executor]} ready to execute`, in_progress: `${agents[thread.executor]} executing`, awaiting_review: `${agents[thread.supervisor]} reviewing` }[thread.state] || taskStates[thread.state]?.[0];
-    main.append(label, title, node("p", "", `${action} · Round ${thread.round_number} · ${run.max_rounds}-round limit`));
+    main.append(label, title, node("p", "", waiting ? "No agent work dispatched · Execution budget starts after attachment" : `${action} · Round ${thread.round_number} · ${run.max_rounds}-round limit`));
     const right = node("div", "live-run-right");
     const clockGroup = node("div");
-    const clock = node("time", "", run.deadline ? duration(run.deadline - Date.now() / 1000) : "Not started");
-    if (run.deadline) clock.dataset.deadline = run.deadline;
-    clockGroup.append(clock, node("small", "", "remaining in this run"));
+    const deadline = waiting ? run.join_deadline : run.deadline;
+    const clock = node("time", "", deadline ? duration(deadline - Date.now() / 1000) : "Not started");
+    if (deadline) clock.dataset.deadline = deadline;
+    clockGroup.append(clock, node("small", "", waiting ? "remaining to attach" : "remaining in this run"));
     const link = node("a", "live-run-link", "Inspect run");
     link.href = `${title.href}?tab=runs`;
     link.append(icon("arrow"));
@@ -593,7 +596,7 @@ function renderDetail() {
   layout.append(conversation, renderContext(detail));
   root.append(heading, layout);
   if (focused) document.getElementById(focused)?.focus({ preventScroll: true });
-  document.title = `${detail.task.id} · Intercom`;
+  document.title = `${detail.task.id} · ClaudeCodexLoop`;
 }
 
 async function copyText(value) {
@@ -668,7 +671,7 @@ function route() {
   $("#detail-crumb").hidden = !selected;
   if (selected) loadDetail(selected);
   else {
-    document.title = "Threads · Intercom";
+    document.title = "Threads · ClaudeCodexLoop";
     renderList();
   }
 }

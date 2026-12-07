@@ -234,9 +234,29 @@ class IntercomMCPTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(configured["state"], "configured")
             self.assertEqual(configured["max_rounds"], 2)
             self.assertEqual(configured["claude_transport"], "desktop")
-            joined = await self.call(client, "join_autonomous_run", "automatic")
+            joined = await self.call(client, "join_autonomous_run", "automatic", run_id=configured["id"])
             self.assertEqual(joined["id"], configured["id"])
             stopped = await self.call(client, "stop_autonomous_run", "automatic")
             self.assertEqual(stopped["state"], "stopped")
             current = await self.call(client, "get_autonomous_run", "automatic")
             self.assertEqual(current["reason"], "operator_stop")
+
+    async def test_hourly_defaults_exact_join_and_unscoped_write_rejection(self):
+        from intercom_mcp import create_server
+        async with Client(create_server(self.db, "claude")) as client:
+            await self.call(client, "start_task", "pinned", supervisor="claude", executor="codex", brief="Verify output.")
+            with patch("intercom_mcp.launch_coordinator", return_value=12345):
+                first = await self.call(client, "start_autonomous_run", "pinned", project_path=str(self.work), milestone="Verified")
+            self.assertEqual((first["max_seconds"], first["turn_timeout_seconds"], first["join_timeout_seconds"]), (3600, 3600, 3600))
+            await self.call(client, "post_supervisor_note", "pinned", round_number=1, note="Unscoped", error="run_context_required")
+            joined = await self.call(client, "join_autonomous_run", "pinned", run_id=first["id"])
+            self.assertEqual(joined["task_snapshot"]["round"]["state"], "awaiting_note")
+            self.assertIn("Wait", joined["next_action"])
+            await self.call(client, "stop_autonomous_run", "pinned", run_id=first["id"])
+            with patch("intercom_mcp.launch_coordinator", return_value=12345):
+                second = await self.call(client, "start_autonomous_run", "pinned", project_path=str(self.work), milestone="Verified")
+            await self.call(client, "join_autonomous_run", "pinned", run_id=first["id"], error="run_finished")
+            pinned = await self.call(client, "get_autonomous_run", "pinned", run_id=second["id"])
+            self.assertIsNone(pinned["claude_session"])
+            self.assertEqual(pinned["dispatches"], [])
+            await self.call(client, "stop_autonomous_run", "pinned", run_id=second["id"])

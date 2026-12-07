@@ -1,8 +1,8 @@
-# Install Claudex on macOS
+# Install ClaudeCodexLoop on macOS
 
-Claudex is installed once. You then connect the Claude Code and Codex clients you prefer: Desktop apps, terminal CLIs, or one of each. The same browser dashboard works with all of them.
+ClaudeCodexLoop is installed once. You then connect the Claude Code and Codex clients you prefer: Desktop apps, terminal CLIs, or one of each. The same browser dashboard works with all of them.
 
-The commands named `intercom` below control **Claudex**. The commands named `claude` and `codex` launch or configure the **agents**. MCP is the connection that lets each agent read and write Claudex messages.
+The commands named `intercom` below control **ClaudeCodexLoop**. The commands named `claude` and `codex` launch or configure the **agents**. MCP is the connection that lets each agent read and write ClaudeCodexLoop messages.
 
 ## Choose a path
 
@@ -31,20 +31,20 @@ python3 --version
 
 ### Step 2: download the source
 
-Choose a permanent location. These commands use `~/Developer/claudex`:
+Choose a permanent location. These commands use `~/Developer/claudecodexloop`:
 
 ```sh
 mkdir -p "$HOME/Developer"
 cd "$HOME/Developer"
-git clone https://github.com/namipsg/claudex.git
-cd claudex
+git clone https://github.com/namipsg/claudecodexloop.git
+cd claudecodexloop
 ```
 
 If you already cloned the repository, enter that folder instead and skip this block. For an existing installation, use the [update instructions](DISTRIBUTION.md#update-an-existing-installation) rather than creating another copy.
 
-The Claudex install folder holds the tool. Your agents can work on a different project folder; give both agents that project's same absolute path when starting a task.
+The ClaudeCodexLoop install folder holds the tool. Your agents can work on a different project folder; give both agents that project's same absolute path when starting a task.
 
-### Step 3: install and check Claudex
+### Step 3: install and check ClaudeCodexLoop
 
 From the clone folder, run each line in order:
 
@@ -62,7 +62,7 @@ Continue with **one path below**. Keep this Terminal window open: `source local/
 
 ## Path A: Desktop apps
 
-Use this path when you want to send your normal task prompts in the desktop apps. The one-time Claudex installation still uses Terminal, but manual handoffs do not require the agent CLI commands on PATH.
+Use this path when you want to send your normal task prompts in the desktop apps. The one-time ClaudeCodexLoop installation still uses Terminal, but manual handoffs do not require the agent CLI commands on PATH.
 
 ### A1. Open local agent sessions
 
@@ -70,7 +70,7 @@ Install/sign in to [Claude Desktop with Claude Code](https://code.claude.com/doc
 
 ### A2. Add the Codex connection
 
-From the Claudex clone folder, open the generated entry and the destination file in a plain-text editor. For example, on macOS:
+From the ClaudeCodexLoop clone folder, open the generated entry and the destination file in a plain-text editor. For example, on macOS:
 
 ```sh
 mkdir -p "$HOME/.codex"
@@ -117,7 +117,7 @@ Complete the [shared finish steps](#finish-every-agent-setup) below. Fully reope
 
 ## Path B: terminal CLIs
 
-Use this path when you want both agents in terminal windows. Claudex itself was already installed in the common steps.
+Use this path when you want both agents in terminal windows. ClaudeCodexLoop itself was already installed in the common steps.
 
 ### B1. Install the agent CLIs if needed
 
@@ -142,7 +142,7 @@ Codex ([CLI guide](https://learn.chatgpt.com/docs/cli)):
 curl -fsSL https://chatgpt.com/codex/install.sh | sh
 ```
 
-Follow the installer's PATH instructions and open a new Terminal if requested. Check `claude --version` and `codex --version` again before continuing. In any new Terminal, enter your Claudex clone folder and run `source local/env.sh` again.
+Follow the installer's PATH instructions and open a new Terminal if requested. Check `claude --version` and `codex --version` again before continuing. In any new Terminal, enter your ClaudeCodexLoop clone folder and run `source local/env.sh` again.
 
 ### B2. Sign in to both CLIs
 
@@ -162,7 +162,7 @@ Use each CLI's status result to confirm access. A Desktop app being signed in do
 
 ### B3. Register the connections once
 
-From the Claudex clone, after `source local/env.sh`:
+From the ClaudeCodexLoop clone, after `source local/env.sh`:
 
 ```sh
 codex mcp add intercom -- "$INTERCOM_PYTHON" -B "$INTERCOM_ROOT/intercom_mcp.py" --db "$INTERCOM_DB" --agent codex
@@ -177,7 +177,7 @@ Complete the [shared finish steps](#finish-every-agent-setup). Then, in two term
 
 ## Path C: one Desktop app and one CLI
 
-You can choose the interface separately for each agent. Install Claudex only once and keep both agents on the same database.
+You can choose the interface separately for each agent. Install ClaudeCodexLoop only once and keep both agents on the same database.
 
 In B1/B2, run only the version, installer, and sign-in commands for your selected CLI agent. Use the Desktop app's sign-in for the other agent.
 
@@ -229,12 +229,12 @@ After the manual loop works, choose the transport based on **where Claude runs**
 
 | Choice | Claude | Codex | Extra requirement |
 | --- | --- | --- | --- |
-| **Desktop transport** | Your attached Claude Desktop Code session | A dedicated Codex CLI worker | Install the scoped Desktop hooks; join once if Codex starts the run |
+| **Desktop transport** | Your attached Claude Desktop Code session | A dedicated Codex CLI worker | Install the scoped Desktop hooks; join the exact run ID once if Codex starts the run |
 | **CLI transport** | A dedicated Claude CLI worker | A dedicated Codex CLI worker | Both CLIs installed and signed in; select `claude_transport="cli"` |
 
 In both cases, autonomous Codex work runs in its own resumable CLI session, rather than your existing Desktop conversation. A bundled Codex executable may be discovered automatically; a successful `intercom auto-check` is the readiness check for Desktop transport. If unavailable, install/sign in to Codex CLI using Path B. For CLI transport, check `intercom auto-check --claude-transport cli`.
 
-The transport defaults to `desktop`. Select CLI transport explicitly through `claude_transport="cli"` in MCP or `--claude-transport cli` with `intercom auto-configure`. CLI transport needs no Desktop hooks or join prompt. [AUTONOMY.md](AUTONOMY.md) covers both transports, milestones, limits, and stopping runs.
+Desktop runs wait in `awaiting_join` before any work or execution timer starts. Forward the exact-run join instruction from the start response. The run, per-turn, and separate attachment-wait defaults are each 3600 seconds. Explicitly shorter limits remain honored. The transport defaults to `desktop`. Select CLI transport explicitly through `claude_transport="cli"` in MCP or `--claude-transport cli` with `intercom auto-configure`. CLI transport needs no Desktop hooks or join prompt. [AUTONOMY.md](AUTONOMY.md) covers both transports, milestones, limits, and stopping runs.
 
 ## What the installer creates
 
@@ -254,7 +254,7 @@ For a custom state location, pass `--state-dir /absolute/local/state-directory` 
 | What you see | Next step |
 | --- | --- |
 | `Python 3.11 or newer is required` | Use your newer interpreter, for example `python3.12 -B scripts/bootstrap.py`. |
-| `local/env.sh` cannot be found | Enter the Claudex clone folder and check that bootstrap completed successfully. |
+| `local/env.sh` cannot be found | Enter the ClaudeCodexLoop clone folder and check that bootstrap completed successfully. |
 | `intercom: command not found` or empty `INTERCOM_*` variables | From the clone, run `source local/env.sh` in this Terminal. It is a shell function, not a separately installed executable. |
 | `claude` / `codex: command not found` | For manual Desktop use, use Path A. For CLI use or an autonomous worker that cannot be discovered, finish Path B's installation/PATH steps. |
 | Doctor succeeds but an agent cannot see Intercom | Recheck that agent's global entry and restart/reconnect its running session. See [MCP.md](MCP.md#verify-the-connection). |

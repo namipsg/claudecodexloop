@@ -1,12 +1,12 @@
 # Installation, updates, and releases
 
-Claudex is available from the public [namipsg/claudex](https://github.com/namipsg/claudex) repository. The supported setup is macOS with Git and Python 3.11+. For a first installation, follow [INSTALL.md](INSTALL.md) to choose Desktop, terminal CLI, or mixed agent clients. All three use the same Claudex installation. See [third-party notices and licensing status](THIRD_PARTY_NOTICES.md) for asset attribution and project licensing information.
+ClaudeCodexLoop is available from the public [namipsg/claudecodexloop](https://github.com/namipsg/claudecodexloop) repository. The supported setup is macOS with Git and Python 3.11+. For a first installation, follow [INSTALL.md](INSTALL.md) to choose Desktop, terminal CLI, or mixed agent clients. All three use the same ClaudeCodexLoop installation. See [third-party notices and licensing status](THIRD_PARTY_NOTICES.md) for asset attribution and project licensing information.
 
 ## Install from Git
 
 ```sh
-git clone https://github.com/namipsg/claudex.git
-cd claudex
+git clone https://github.com/namipsg/claudecodexloop.git
+cd claudecodexloop
 python3 -B scripts/bootstrap.py
 source local/env.sh
 "$INTERCOM_PYTHON" -B scripts/doctor.py
@@ -66,29 +66,29 @@ Before a new tag, update the version and changelog, commit the reviewed source, 
 
 ```sh
 release_tag=vX.Y.Z
-git tag -a "$release_tag" -m "Claudex $release_tag"
+git tag -a "$release_tag" -m "ClaudeCodexLoop $release_tag"
 git push origin main
 git push origin "$release_tag"
 ```
 
 Validate a fresh clone in a different path, including a path with spaces. Bootstrap with fresh state, run doctor and the full zero-skips suite, connect both MCP identities to a disposable database, and confirm the web assets are available. Verify that installation/tests did not alter global agent settings or enable hooks/services. Live authenticated agent checks are separate from fixture tests; use [TESTING.md](TESTING.md).
 
-The [release workflow](https://github.com/namipsg/claudex/actions/workflows/tests.yml) runs on macOS with Python 3.11 and 3.12. A local pass alone is not evidence that a remote CI run succeeded.
+The [release workflow](https://github.com/namipsg/claudecodexloop/actions/workflows/tests.yml) runs on macOS with Python 3.11 and 3.12. A local pass alone is not evidence that a remote CI run succeeded.
 
 ## Optional offline Git bundle
 
 A maintainer can export the tracked repository history for an offline installation:
 
 ```sh
-git bundle create /absolute/distribution/path/claudex.bundle --all
-git bundle verify /absolute/distribution/path/claudex.bundle
+git bundle create /absolute/distribution/path/claudecodexloop.bundle --all
+git bundle verify /absolute/distribution/path/claudecodexloop.bundle
 ```
 
 The recipient can then install it like a clone:
 
 ```sh
-git clone /absolute/path/to/claudex.bundle claudex
-cd claudex
+git clone /absolute/path/to/claudecodexloop.bundle claudecodexloop
+cd claudecodexloop
 python3 -B scripts/bootstrap.py
 ```
 

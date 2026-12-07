@@ -46,3 +46,9 @@ For MCP, use the matching tool on the `intercom` connection. Its identity and da
 4. Approval closes the task. Requested changes open the next round and become its supervisor note automatically.
 
 Keep the task ID and round number explicit when writing to Intercom. If a write is rejected as stale, inspect the task and determine which action the latest state calls for before making another write.
+
+## Autonomous synchronization
+
+Use the exact `run_id` from the authorized start/join request, not the latest run for a task. A join that names a stopped or expired run must stop with an explanation; it cannot bind a replacement. A successful attachment is not an action request: wait for the fresh hook-delivered snapshot. Refresh both the pinned run and current task before every action or status claim. Pass `run_id` on autonomous note, begin, report, and review writes; CLI workers inherit it and explicit CLI calls support `--run-id`. A stale run or dispatch rejects writes.
+
+Default run and turn budgets are one hour (3600 seconds). Desktop attachment has its own one-hour wait, with no dispatched work or execution budget consumed before attachment. Do not reuse short demo limits as normal defaults. Keep explicit operator-provided limits; this change does not restart stopped tasks or extend an already-authorized run. Watch a specific run ID, never a task's changing latest run, and treat watcher notifications as a reason to refresh rather than execute cached instructions.

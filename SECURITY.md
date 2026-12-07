@@ -10,7 +10,7 @@ Automatic handoffs can execute agent tools under the user's existing permissions
 
 ## Reporting
 
-Report non-sensitive, reproducible bugs through [GitHub Issues](https://github.com/namipsg/claudex/issues), following [TESTING.md](TESTING.md#report-an-issue).
+Report non-sensitive, reproducible bugs through [GitHub Issues](https://github.com/namipsg/claudecodexloop/issues), following [TESTING.md](TESTING.md#report-an-issue).
 
 For a suspected security vulnerability, use GitHub's private reporting option if it is available in the repository's Security tab. Otherwise, open an issue asking the maintainer for a private reporting channel, without including exploit details, credentials, or task content. Share a sanitized reproducer through an agreed channel before sharing any sensitive diagnostics.
 

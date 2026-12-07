@@ -2,7 +2,7 @@
 
 ## Setup and automated checks
 
-Use macOS, Python 3.11+, and Git. Clone the [public repository](https://github.com/namipsg/claudex) and open its root directory. No agent sign-in is needed for automated tests or the CLI-only example. Installed, signed-in Claude Code and Codex clients are needed for live checks.
+Use macOS, Python 3.11+, and Git. Clone the [public repository](https://github.com/namipsg/claudecodexloop) and open its root directory. No agent sign-in is needed for automated tests or the CLI-only example. Installed, signed-in Claude Code and Codex clients are needed for live checks.
 
 ```sh
 python3 -B scripts/bootstrap.py
@@ -74,4 +74,4 @@ A stopped run is not an approved task. The coordinator ends before its round lim
 
 ## Report an issue
 
-For reproducible bugs, [open a GitHub issue](https://github.com/namipsg/claudex/issues/new). Include the tag/commit, macOS and Python versions, failing test name or last successful workflow step, exact error code, expected behavior, and whether CLI, MCP, Desktop bridge or visualizer was used. A small disposable reproducer is best. Review diagnostic output before sharing it; redact usernames, personal paths, task content and credentials. Do not attach a real database, agent transcript or entire global configuration. A screenshot should use disposable task data. For suspected security vulnerabilities, follow [SECURITY.md](SECURITY.md#reporting).
+For reproducible bugs, [open a GitHub issue](https://github.com/namipsg/claudecodexloop/issues/new). Include the tag/commit, macOS and Python versions, failing test name or last successful workflow step, exact error code, expected behavior, and whether CLI, MCP, Desktop bridge or visualizer was used. A small disposable reproducer is best. Review diagnostic output before sharing it; redact usernames, personal paths, task content and credentials. Do not attach a real database, agent transcript or entire global configuration. A screenshot should use disposable task data. For suspected security vulnerabilities, follow [SECURITY.md](SECURITY.md#reporting).

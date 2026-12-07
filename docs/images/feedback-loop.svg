@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="296" viewBox="0 0 1200 296" role="img" aria-labelledby="title desc">
-  <title id="title">The Claudex feedback loop</title>
+  <title id="title">The ClaudeCodexLoop feedback loop</title>
   <desc id="desc">The operator enables a task and fixes its roles. The supervisor posts a note, the executor works and reports, and the supervisor reviews. Approval closes the task; requested changes start another round.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10" fill="none" stroke="#94a3b8" stroke-width="1.5"/></marker>

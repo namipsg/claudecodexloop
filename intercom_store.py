@@ -4,9 +4,36 @@ from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 import sqlite3
+import os
+import time
 
 
 AGENTS = ("claude", "codex")
+
+
+def authorize_run_write(db, task_id, agent, number, action, run_id):
+    """Fence autonomous writes in the same transaction as the task mutation."""
+    if not run_id and os.environ.get("INTERCOM_TASK_ID") == task_id:
+        run_id = os.environ.get("INTERCOM_RUN_ID")
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE name='autonomous_runs'").fetchone():
+        if run_id:
+            raise IntercomError("stale_run", "This autonomous run no longer exists.")
+        return
+    active = db.execute("SELECT id FROM autonomous_runs WHERE task_id=? "
+                        "AND state IN ('configured','awaiting_join','running','stopping')", (task_id,)).fetchone()
+    if not run_id:
+        if active:
+            raise IntercomError("run_context_required", "An autonomous run owns this task. Pass its exact run_id; refresh state before acting.")
+        return
+    run = db.execute("SELECT * FROM autonomous_runs WHERE task_id=? AND id=?", (task_id, run_id)).fetchone()
+    if not run or run["state"] != "running" or run["stop_requested"] or not run["deadline"] or run["deadline"] <= time.time():
+        raise IntercomError("stale_run", "This run is stopped, expired, or not attached. Do not submit a cached action.")
+    dispatch = db.execute("SELECT state,started_at FROM autonomous_dispatches WHERE run_id=? AND round_number=? "
+                          "AND action=? AND agent=?", (run_id, number, action, agent)).fetchone()
+    if not dispatch or dispatch["state"] not in ("started", "delivered"):
+        raise IntercomError("stale_dispatch", "This run has no active matching turn. Refresh run and task state before acting.")
+    if time.time() >= dispatch["started_at"] + run["turn_timeout_seconds"]:
+        raise IntercomError("stale_dispatch", "This agent turn has expired. Do not submit a cached action.")
 SCHEMA = (
     """
     CREATE TABLE IF NOT EXISTS tasks (
@@ -151,11 +178,12 @@ class IntercomStore:
             rows = db.execute("SELECT * FROM rounds WHERE task_id = ? ORDER BY number", (task_id,))
             return {"task": dict(task), "rounds": [round_view(row) for row in rows]}
 
-    def post_note(self, task_id, agent, number, note):
+    def post_note(self, task_id, agent, number, note, *, run_id=None):
         require_body(note)
         with self._connect(write=True) as db:
             task = get_task(db, task_id)
             require_role(task, agent, "supervisor")
+            authorize_run_write(db, task_id, agent, number, "note", run_id)
             row = current_round(db, task_id, number)
             state = round_state(row)
             if state != "awaiting_note":
@@ -166,10 +194,11 @@ class IntercomStore:
             )
             return task_status(db, task_id)
 
-    def begin(self, task_id, agent, number, bypass_supervision_note=False):
+    def begin(self, task_id, agent, number, bypass_supervision_note=False, *, run_id=None):
         with self._connect(write=True) as db:
             task = get_task(db, task_id)
             require_role(task, agent, "executor")
+            authorize_run_write(db, task_id, agent, number, "execute", run_id)
             row = current_round(db, task_id, number)
             state = round_state(row)
             if state not in ("awaiting_note", "ready"):
@@ -183,11 +212,12 @@ class IntercomStore:
             )
             return task_status(db, task_id)
 
-    def post_report(self, task_id, agent, number, report):
+    def post_report(self, task_id, agent, number, report, *, run_id=None):
         require_body(report)
         with self._connect(write=True) as db:
             task = get_task(db, task_id)
             require_role(task, agent, "executor")
+            authorize_run_write(db, task_id, agent, number, "execute", run_id)
             row = current_round(db, task_id, number)
             state = round_state(row)
             if state != "in_progress":
@@ -212,11 +242,12 @@ class IntercomStore:
                 }
             return task_status(db, task_id)
 
-    def review(self, task_id, agent, number, decision, feedback):
+    def review(self, task_id, agent, number, decision, feedback, *, run_id=None):
         require_body(feedback)
         with self._connect(write=True) as db:
             task = get_task(db, task_id)
             require_role(task, agent, "supervisor")
+            authorize_run_write(db, task_id, agent, number, "review", run_id)
             row = current_round(db, task_id, number)
             if round_state(row) != "awaiting_review":
                 raise IntercomError("no_reportback", "No reportback to read.")

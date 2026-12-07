@@ -1,22 +1,22 @@
-<img src="docs/images/claudex-logo.svg" width="88" height="88" alt="Claudex logo">
+<img src="docs/images/claudecodexloop-logo.svg" width="88" height="88" alt="ClaudeCodexLoop logo">
 
-# Claudex
+# ClaudeCodexLoop
 
 **Let Claude Code and Codex work together—with a clear brief, a saved report, and a review at every round.**
 
-[⚙️ CI status](https://github.com/namipsg/claudex/actions/workflows/tests.yml)
+[⚙️ CI status](https://github.com/namipsg/claudecodexloop/actions/workflows/tests.yml)
 
 🧪 **Public preview** · 🍎 **macOS first** · 🐍 **Python 3.11+**
 
-Claudex is a local coordination tool for Claude Code and Codex. You choose which agent supervises and which executes each task. They exchange instructions and results through one shared store, so you can follow the work without copying reports between chats.
+ClaudeCodexLoop is a local coordination tool for Claude Code and Codex. You choose which agent supervises and which executes each task. They exchange instructions and results through one shared store, so you can follow the work without copying reports between chats.
 
 Use manual handoffs when you want to direct each turn, or explicitly enable an autonomous run with a milestone and limits. Roles stay fixed within a task; another task can use the opposite arrangement.
 
-> **About the name:** the CLI, MCP connection, and dashboard currently use the name `intercom`. The repository is called **Claudex**. The commands below use the existing runtime name.
+> **Runtime compatibility:** the CLI and MCP connection keep the name `intercom` so existing installations and tasks continue to work. The project and repository are called **ClaudeCodexLoop**. The commands below use the existing runtime name.
 
 [Get started](#-get-started) · [First task](#-try-your-first-task) · [Autonomous runs](#-reduce-the-back-and-forth) · [Documentation](#-learn-more)
 
-![Claudex feedback loop: supervisor note, executor work and report, supervisor review, then approval or another round](docs/images/feedback-loop.svg)
+![ClaudeCodexLoop feedback loop: supervisor note, executor work and report, supervisor review, then approval or another round](docs/images/feedback-loop.svg)
 
 ## ✨ What you get
 
@@ -35,7 +35,7 @@ Use manual handoffs when you want to direct each turn, or explicitly enable an a
 
 ## 🚀 Get started
 
-**Install Claudex once, then choose where you want to use Claude Code and Codex.** Claudex runs locally as a Python tool and an MCP server; its dashboard opens in your browser. The Desktop/CLI choice below refers to the **agent clients**.
+**Install ClaudeCodexLoop once, then choose where you want to use Claude Code and Codex.** ClaudeCodexLoop runs locally as a Python tool and an MCP server; its dashboard opens in your browser. The Desktop/CLI choice below refers to the **agent clients**.
 
 ### 1. Choose your setup
 
@@ -44,13 +44,13 @@ Use manual handoffs when you want to direct each turn, or explicitly enable an a
 | In the Claude and Codex desktop apps | **[Desktop setup](INSTALL.md#path-a-desktop-apps)** | Claude Desktop's local **Code** session and a local Codex desktop session. Agent CLIs on PATH are optional for manual handoffs. |
 | In terminal windows | **[CLI setup](INSTALL.md#path-b-terminal-clis)** | The `claude` and `codex` commands, both signed in. |
 | One agent in an app, the other in a terminal | **[Mixed setup](INSTALL.md#path-c-one-desktop-app-and-one-cli)** | Use the Desktop instructions for one agent and CLI instructions for the other. |
-| Just try the coordination tool before connecting agents | **[CLI-only demo](TESTING.md#cli-only-feedback-loop)** | Install Claudex below, then follow the demo. No model session is needed. |
+| Just try the coordination tool before connecting agents | **[CLI-only demo](TESTING.md#cli-only-feedback-loop)** | Install ClaudeCodexLoop below, then follow the demo. No model session is needed. |
 
 **If you already use both desktop apps, start with Desktop setup.** All setups use the same local database and dashboard. Both agents must run locally on the same Mac and have access to your project folder. Use Claude's **Code** session for this workflow.
 
 Start with manual handoffs. Once they work, you can separately choose [autonomous handoffs](#-reduce-the-back-and-forth). In autonomous mode, Codex runs as a dedicated CLI worker even when you normally use its desktop app.
 
-### 2. Install Claudex — the same steps for every setup
+### 2. Install ClaudeCodexLoop — the same steps for every setup
 
 On macOS, open **Terminal** from Applications → Utilities. Check the prerequisites:
 
@@ -66,11 +66,11 @@ Choose a permanent folder for the install. For a first installation, paste this 
 ```sh
 mkdir -p "$HOME/Developer"
 cd "$HOME/Developer"
-git clone https://github.com/namipsg/claudex.git
-cd claudex
+git clone https://github.com/namipsg/claudecodexloop.git
+cd claudecodexloop
 ```
 
-**Already cloned it?** Open Terminal in that existing `claudex` folder and skip the clone block. No GitHub account or invitation is required.
+**Already cloned it?** Open Terminal in that existing `claudecodexloop` folder and skip the clone block. No GitHub account or invitation is required.
 
 Then install the dependencies and check the result:
 
@@ -94,7 +94,7 @@ Follow **one** of these step-by-step paths:
 - **[Terminal CLIs](INSTALL.md#path-b-terminal-clis):** install/sign in to both agent CLIs, then run the two MCP registration commands.
 - **[Mixed](INSTALL.md#path-c-one-desktop-app-and-one-cli):** combine the relevant instructions, once for each agent.
 
-Each path finishes by adding the generated agent instructions and checking that **both** agents can read `intercom://workflow`. Registration is global and only needs to be done once per client. You still enable Claudex for each task yourself. Basic setup does not install autonomous hooks or login startup.
+Each path finishes by adding the generated agent instructions and checking that **both** agents can read `intercom://workflow`. Registration is global and only needs to be done once per client. You still enable ClaudeCodexLoop for each task yourself. Basic setup does not install autonomous hooks or login startup.
 
 ### 4. Open the dashboard — optional for every setup
 
@@ -115,7 +115,7 @@ intercom visualizer-service status
 
 Use `intercom visualizer-service uninstall` to stop it and remove login startup.
 
-> **New terminal?** First enter your clone folder (for the example above, `cd "$HOME/Developer/claudex"`) and run `source local/env.sh`. This defines the `intercom` shell function and the `INTERCOM_*` variables. [INSTALL.md](INSTALL.md) is the complete installation checklist.
+> **New terminal?** First enter your clone folder (for the example above, `cd "$HOME/Developer/claudecodexloop"`) and run `source local/env.sh`. This defines the `intercom` shell function and the `INTERCOM_*` variables. [INSTALL.md](INSTALL.md) is the complete installation checklist.
 
 ## 🤝 Try your first task
 
@@ -164,13 +164,13 @@ intercom auto-install-desktop-hooks
 
 Reopen the Claude Code session to load its hooks. Then send a prompt like:
 
-> Enable Intercom for `myproject-checklist-auto` in `/absolute/path/to/myproject`. Claude supervises and Codex executes. Create `release-checklist.md` with two bullets: `Backup captured` and `Smoke test passed`, in that order. Start an autonomous run with the exact file contents verified as the milestone, a 10-minute time limit, three rounds, and a two-minute timeout per turn.
+> Enable Intercom for `myproject-checklist-auto` in `/absolute/path/to/myproject`. Claude supervises and Codex executes. Create `release-checklist.md` with two bullets: `Backup captured` and `Smoke test passed`, in that order. Start an autonomous run with the exact file contents verified as the milestone, a one-hour time limit, three rounds, and a one-hour timeout per turn.
 
 If you start the run from Codex, send this **once** in the intended Claude Desktop Code session:
 
-> Join the autonomous Intercom run for `myproject-checklist-auto` using `join_autonomous_run`, then follow its delivered actions.
+> Join task `myproject-checklist-auto` with the exact `run_id` from the start response using `join_autonomous_run`. Wait for its fresh hook-delivered action.
 
-The earliest stop condition wins. A limit or blocker stops handoffs and leaves the saved task available for inspection; it does not approve the task. Cancelling a Desktop run ends automatic handoffs at hook boundaries. Use the app's Stop action to interrupt an already-running response or tool.
+Desktop runs wait for attachment before starting work or the execution clock. Join requests must name the exact run ID; an old request cannot attach to a replacement. Run, turn, and separate join-wait defaults are each one hour. Explicit shorter operator limits still apply. The earliest stop condition wins. A limit or blocker stops handoffs and leaves the saved task available for inspection; it does not approve the task. Cancelling a Desktop run ends automatic handoffs at hook boundaries. Use the app's Stop action to interrupt an already-running response or tool.
 
 For **CLI transport**, install/sign in to both agent CLIs and select `claude_transport="cli"` when starting a run through MCP, or `--claude-transport cli` when configuring it through the terminal. It needs no Desktop bridge hooks or Desktop join step. See [AUTONOMY.md](AUTONOMY.md) for complete instructions, limits, and cancellation.
 
@@ -213,4 +213,4 @@ Before updating, stop active autonomous runs, let agent turns finish, and back u
 | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | Font and agent-logo attribution |
 | [CHANGELOG.md](CHANGELOG.md) | Release history |
 
-The CLI and MCP share one local SQLite store; Claudex is not a hosted messaging service. For a reproducible bug, [open an issue](https://github.com/namipsg/claudex/issues) using the guidance in [TESTING.md](TESTING.md#report-an-issue). See [third-party notices and licensing status](THIRD_PARTY_NOTICES.md) for attribution and licensing details.
+The CLI and MCP share one local SQLite store; ClaudeCodexLoop is not a hosted messaging service. For a reproducible bug, [open an issue](https://github.com/namipsg/claudecodexloop/issues) using the guidance in [TESTING.md](TESTING.md#report-an-issue). See [third-party notices and licensing status](THIRD_PARTY_NOTICES.md) for attribution and licensing details.

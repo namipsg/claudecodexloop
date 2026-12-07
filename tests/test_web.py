@@ -50,9 +50,10 @@ class VisualizerTests(unittest.TestCase):
         self.store.start("automatic", "claude", "codex", "Verify a file.")
         auto = AutonomousStore(self.db)
         auto.configure("automatic", self.root, "The expected file matches.")
+        auto.bind_desktop("automatic", "test-desktop", auto.status("automatic")["id"])
         run = auto.claim("automatic")
         auto.dispatch(run, 1, "note", "claude")
-        self.store.post_note("automatic", "claude", 1, "Verify it.")
+        self.store.post_note("automatic", "claude", 1, "Verify it.", run_id=run["id"])
         auto.finish(run, "needs_attention", "The test worker stopped.")
         listed = self.browser.threads()["threads"][0]
         self.assertEqual(listed["run"]["state"], "needs_attention")

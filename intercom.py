@@ -9,6 +9,7 @@ import sys
 from intercom_store import AGENTS, IntercomError, IntercomStore
 from intercom_version import VERSION
 from intercom_autonomy import AutonomousStore, desktop_hook, install_desktop_hooks, preflight, run_coordinator
+from intercom_autonomy import DEFAULT_RUN_SECONDS, DEFAULT_TURN_SECONDS, DEFAULT_JOIN_SECONDS
 
 
 def nonblank(value):
@@ -55,7 +56,7 @@ def configure_autonomy(store, args):
             raise IntercomError("invalid_commands", f"Could not read agent commands. {exc}") from exc
     return AutonomousStore(store.db_path).configure(
         args.task, args.project, read_body(args), args.max_seconds, args.max_rounds,
-        args.stagnation_limit, args.turn_timeout, commands, args.claude_transport,
+        args.stagnation_limit, args.turn_timeout, commands, args.claude_transport, args.join_timeout,
     )
 
 
@@ -82,6 +83,7 @@ def add_command(commands, name, handler, help_text, *, role=None, numbered=False
     if role:
         command.add_argument("--agent", choices=AGENTS, required=True, help=f"Acting {role}")
     if numbered:
+        command.add_argument("--run-id", help="Exact autonomous run owning this action")
         command.add_argument("--round", type=positive_int, required=True, help="Current round number")
     if has_body:
         add_body(command)
@@ -111,12 +113,12 @@ def build_parser():
     )
     add_command(
         commands, "note",
-        lambda store, args: store.post_note(args.task, args.agent, args.round, read_body(args)),
+        lambda store, args: store.post_note(args.task, args.agent, args.round, read_body(args), run_id=args.run_id),
         "Post the supervisor's note", role="supervisor", numbered=True, has_body=True,
     )
     begin_parser = add_command(
         commands, "begin",
-        lambda store, args: store.begin(args.task, args.agent, args.round, args.bypass_supervision_note),
+        lambda store, args: store.begin(args.task, args.agent, args.round, args.bypass_supervision_note, run_id=args.run_id),
         "Claim the current round as executor", role="executor", numbered=True,
     )
     begin_parser.add_argument(
@@ -126,7 +128,7 @@ def build_parser():
     )
     add_command(
         commands, "report",
-        lambda store, args: store.post_report(args.task, args.agent, args.round, read_body(args)),
+        lambda store, args: store.post_report(args.task, args.agent, args.round, read_body(args), run_id=args.run_id),
         "Submit the executor's reportback", role="executor", numbered=True, has_body=True,
     )
     add_command(
@@ -137,7 +139,7 @@ def build_parser():
     review_parser = add_command(
         commands, "review",
         lambda store, args: store.review(
-            args.task, args.agent, args.round, args.decision, read_body(args),
+            args.task, args.agent, args.round, args.decision, read_body(args), run_id=args.run_id,
         ),
         "Record feedback and decide the next state", role="supervisor", numbered=True, has_body=True,
     )
@@ -148,10 +150,12 @@ def build_parser():
         has_body=True,
     )
     configure_parser.add_argument("--project", type=Path, required=True)
-    configure_parser.add_argument("--max-seconds", type=float, default=1800)
+    configure_parser.add_argument("--max-seconds", type=float, default=DEFAULT_RUN_SECONDS)
     configure_parser.add_argument("--max-rounds", type=positive_int, default=5)
     configure_parser.add_argument("--stagnation-limit", type=positive_int, default=2)
-    configure_parser.add_argument("--turn-timeout", type=float, default=300)
+    configure_parser.add_argument("--turn-timeout", type=float, default=DEFAULT_TURN_SECONDS)
+    configure_parser.add_argument("--join-timeout", type=float, default=DEFAULT_JOIN_SECONDS,
+                                  help="Separate wait limit for Desktop attachment, before execution time starts")
     configure_parser.add_argument("--agent-commands", type=Path, help="Trusted JSON argument lists for custom agents")
     configure_parser.add_argument("--claude-transport", choices=("desktop", "cli"), default="desktop")
     run_parser = add_command(

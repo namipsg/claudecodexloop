@@ -1,4 +1,4 @@
-# Claudex MCP setup
+# ClaudeCodexLoop MCP setup
 
 Register the local stdio server once at user scope for each agent. The connection is named `intercom`. Every project then uses the shared store with an agent identity fixed at process startup: `codex` for Codex and `claude` for Claude Code. Registration makes the tools available globally; it does not activate the workflow for every task.
 
@@ -9,8 +9,8 @@ Register the local stdio server once at user scope for each agent. The connectio
 Start with Git and Python 3.11+ on macOS. If you have not cloned the project:
 
 ```sh
-git clone https://github.com/namipsg/claudex.git
-cd claudex
+git clone https://github.com/namipsg/claudecodexloop.git
+cd claudecodexloop
 ```
 
 Then, from the clone root:
@@ -89,10 +89,12 @@ Continue with the [first task in the README](README.md#-try-your-first-task). De
 | `get_pending_report` | Read the report awaiting review |
 | `review_report` | Approve or open the next round with requested changes |
 | `start_autonomous_run` | Explicitly activate bounded automatic handoffs |
-| `join_autonomous_run` | Attach Claude Desktop through its scoped hook |
+| `join_autonomous_run` | Attach Claude Desktop to an exact run ID through its scoped hook |
 | `get_autonomous_run` | Inspect deadline, state and dispatch journal |
 | `stop_autonomous_run` | Request cancellation |
 
 The `intercom://workflow` resource supplies [INTERCOM.md](INTERCOM.md). The `execute_round` and `review_round` prompts accept a task ID and perform no writes themselves. Inputs and outputs have schemas. Errors include `missing_note`, `wrong_role` and `stale_round`. An empty pending-report lookup succeeds with `no_reportback`.
 
 Use [TESTING.md](TESTING.md) for acceptance checks. If a submission result is ambiguous, read task status/history before retrying. Do not copy databases into Git to exchange reports; both clients must use one local database.
+
+Autonomous writes accept `run_id` and require it while a run owns the task. `join_autonomous_run` now requires both `task_id` and `run_id`; `get_autonomous_run` accepts an optional exact `run_id`. Run, turn, and separate join-wait defaults are 3600 seconds. Reload running MCP clients after upgrading to 1.3.0.

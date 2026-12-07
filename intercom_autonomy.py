@@ -17,6 +17,11 @@ from intercom_store import AGENTS, IntercomError, IntercomStore, current_round, 
 
 
 TERMINAL = {"completed", "stopped", "limit_reached", "needs_attention"}
+ACTIVE = ("configured", "awaiting_join", "running", "stopping")
+DEFAULT_RUN_SECONDS = 3600
+DEFAULT_TURN_SECONDS = 3600
+DEFAULT_JOIN_SECONDS = 3600
+DESKTOP_HOOK_SECONDS = 3660
 SCHEMA = (
     """
     CREATE TABLE IF NOT EXISTS autonomous_runs (
@@ -41,12 +46,15 @@ SCHEMA = (
         owner_pid INTEGER,
         owner_token TEXT,
         claude_session TEXT,
-        codex_session TEXT
+        codex_session TEXT,
+        join_timeout_seconds REAL NOT NULL DEFAULT 3600,
+        join_deadline REAL,
+        attached_at REAL
     )
     """,
     """
     CREATE UNIQUE INDEX IF NOT EXISTS one_active_run_per_task
-    ON autonomous_runs(task_id) WHERE state IN ('configured', 'running', 'stopping')
+    ON autonomous_runs(task_id) WHERE state IN ('configured', 'awaiting_join', 'running', 'stopping')
     """,
     """
     CREATE TABLE IF NOT EXISTS autonomous_dispatches (
@@ -112,12 +120,27 @@ def positive(value, name):
         raise IntercomError("invalid_limit", f"{name} must be a positive finite number.")
 
 
+def ensure_autonomy_schema(db):
+    for statement in SCHEMA:
+        db.execute(statement)
+    columns = {item["name"] for item in db.execute("PRAGMA table_info(autonomous_runs)")}
+    for name, definition in (("join_timeout_seconds", "REAL NOT NULL DEFAULT 3600"),
+                             ("join_deadline", "REAL"), ("attached_at", "REAL")):
+        if name not in columns:
+            db.execute(f"ALTER TABLE autonomous_runs ADD COLUMN {name} {definition}")
+    index = db.execute("SELECT sql FROM sqlite_master WHERE name='one_active_run_per_task'").fetchone()
+    if "awaiting_join" not in index["sql"]:
+        db.execute("DROP INDEX one_active_run_per_task")
+        db.execute(SCHEMA[1])
+
+
 class AutonomousStore:
     def __init__(self, db_path):
         self.store = IntercomStore(db_path)
 
-    def configure(self, task_id, project_path, milestone, max_seconds=1800, max_rounds=5,
-                  stagnation_limit=2, turn_timeout_seconds=300, commands=None, claude_transport="desktop"):
+    def configure(self, task_id, project_path, milestone, max_seconds=DEFAULT_RUN_SECONDS, max_rounds=5,
+                  stagnation_limit=2, turn_timeout_seconds=DEFAULT_TURN_SECONDS, commands=None,
+                  claude_transport="desktop", join_timeout_seconds=DEFAULT_JOIN_SECONDS):
         project = Path(project_path).expanduser().resolve()
         if not project.is_dir():
             raise IntercomError("invalid_project", "The project path must be an existing directory.")
@@ -126,13 +149,14 @@ class AutonomousStore:
         for name, value in (
             ("max_seconds", max_seconds), ("max_rounds", max_rounds),
             ("stagnation_limit", stagnation_limit), ("turn_timeout_seconds", turn_timeout_seconds),
+            ("join_timeout_seconds", join_timeout_seconds),
         ):
             positive(value, name)
         if not isinstance(max_rounds, int) or not isinstance(stagnation_limit, int):
             raise IntercomError("invalid_limit", "Round and stagnation limits must be integers.")
         if claude_transport not in ("desktop", "cli"):
             raise IntercomError("invalid_transport", "Claude transport must be desktop or cli.")
-        if claude_transport == "desktop" and max_seconds > 3500:
+        if claude_transport == "desktop" and max_seconds > DEFAULT_RUN_SECONDS:
             raise IntercomError("hook_timeout", "Desktop runs must fit within the installed one-hour Stop hook timeout.")
         if commands is not None:
             if not isinstance(commands, dict) or set(commands) != set(AGENTS):
@@ -148,10 +172,9 @@ class AutonomousStore:
             row = current_round(db, task_id)
             if round_state(row) == "closed":
                 raise IntercomError("task_closed", "This task has already been approved.")
-            for statement in SCHEMA:
-                db.execute(statement)
+            ensure_autonomy_schema(db)
             if db.execute(
-                "SELECT 1 FROM autonomous_runs WHERE task_id=? AND state IN ('configured','running','stopping')",
+                "SELECT 1 FROM autonomous_runs WHERE task_id=? AND state IN ('configured','awaiting_join','running','stopping')",
                 (task_id,),
             ).fetchone():
                 raise IntercomError("run_exists", "This task already has an active autonomous run.")
@@ -163,12 +186,14 @@ class AutonomousStore:
                 """
                 INSERT INTO autonomous_runs(
                     id,task_id,project_path,milestone,max_seconds,max_rounds,stagnation_limit,
-                    turn_timeout_seconds,first_round,commands,created_at,claude_transport
-                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+                    turn_timeout_seconds,first_round,commands,created_at,claude_transport,
+                    join_timeout_seconds,join_deadline
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
                 (run_id, task_id, str(project), milestone, max_seconds, max_rounds, stagnation_limit,
                  turn_timeout_seconds, row["number"], json.dumps(commands) if commands else None, time.time(),
-                 claude_transport),
+                 claude_transport, join_timeout_seconds,
+                 time.time() + join_timeout_seconds if claude_transport == "desktop" else None),
             )
         return self.status(task_id)
 
@@ -198,13 +223,19 @@ class AutonomousStore:
             result["dispatches"] = [dict(item) for item in db.execute(
                 "SELECT * FROM autonomous_dispatches WHERE run_id=? ORDER BY id", (row["id"],),
             )]
+            result["attachment_required"] = row["claude_transport"] == "desktop" and not row["claude_session"]
+            result["join_instruction"] = (
+                f"Join task {task_id!r} using join_autonomous_run(task_id={task_id!r}, run_id={row['id']!r}). "
+                "Do not reuse a join request for another run. Wait for the hook-delivered action."
+                if result["attachment_required"] and row["state"] not in TERMINAL else None
+            )
             return result
 
     def stop(self, task_id, run_id=None):
         with self.store._connect(write=True) as db:
             row = self._row(db, task_id, run_id)
             if row["state"] not in TERMINAL:
-                configured = row["state"] == "configured"
+                configured = row["state"] in ("configured", "awaiting_join")
                 db.execute(
                     "UPDATE autonomous_runs SET stop_requested=1,state=?,reason=?,finished_at=? WHERE id=?",
                     ("stopped" if configured else "stopping", "operator_stop",
@@ -226,48 +257,73 @@ class AutonomousStore:
 
     def claim(self, task_id, run_id=None):
         with self.store._connect(write=True) as db:
+            ensure_autonomy_schema(db)
             row = self._row(db, task_id, run_id)
             if row["state"] in TERMINAL:
                 return None
             if process_alive(row["owner_pid"]):
                 raise IntercomError("runner_active", "Another coordinator already owns this run.")
-            started_at = row["started_at"] or time.time()
+            waiting = row["claude_transport"] == "desktop" and not row["claude_session"]
+            started_at = None if waiting else (row["started_at"] or time.time())
             token = str(uuid.uuid4())
             db.execute(
                 """
-                UPDATE autonomous_runs SET state='running',owner_pid=?,owner_token=?,
+                UPDATE autonomous_runs SET state=?,owner_pid=?,owner_token=?,
                 started_at=?,deadline=? WHERE id=?
                 """,
-                (os.getpid(), token, started_at, started_at + row["max_seconds"], row["id"]),
+                ("awaiting_join" if waiting else "running", os.getpid(), token, started_at,
+                 started_at + row["max_seconds"] if started_at else None, row["id"]),
             )
             result = dict(self._row(db, task_id, row["id"]))
             result["commands"] = json.loads(row["commands"]) if row["commands"] else None
             return result
 
-    def bind_desktop(self, task_id, session_id):
+    def validate_join(self, task_id, run_id):
+        if not run_id:
+            raise IntercomError("run_id_required", "Join the exact operator-selected run ID, not the latest task run.")
+        status = self.status(task_id, run_id)
+        if status["state"] not in ("configured", "awaiting_join", "running") or status["stop_requested"]:
+            raise IntercomError("run_finished", "This run has stopped. Do not execute its old join request or join a replacement automatically.")
+        if status["claude_transport"] != "desktop":
+            raise IntercomError("desktop_unavailable", "This run does not use Claude Desktop.")
+        expiry = status.get("deadline") or status.get("join_deadline") or status["created_at"] + DEFAULT_JOIN_SECONDS
+        if expiry and expiry <= time.time():
+            raise IntercomError("run_expired", "This join request has expired. Inspect current state before asking for a new run.")
+        return status
+
+    def bind_desktop(self, task_id, session_id, run_id=None):
         if not session_id:
             raise IntercomError("session_missing", "The Claude hook did not include a session ID.")
         with self.store._connect(write=True) as db:
-            row = self._row(db, task_id)
-            if row["claude_transport"] != "desktop" or row["state"] in TERMINAL:
+            ensure_autonomy_schema(db)
+            if not run_id:
+                raise IntercomError("run_id_required", "The attachment must identify an exact run ID.")
+            row = self._row(db, task_id, run_id)
+            if row["claude_transport"] != "desktop" or row["state"] not in ("configured", "awaiting_join", "running") or row["stop_requested"]:
                 raise IntercomError("desktop_unavailable", "This run is not awaiting a Desktop session.")
+            expiry = row["deadline"] or row["join_deadline"] or row["created_at"] + DEFAULT_JOIN_SECONDS
+            if expiry and expiry <= time.time():
+                raise IntercomError("run_expired", "The exact run's attachment or execution deadline has expired.")
             if row["claude_session"] and row["claude_session"] != session_id:
                 raise IntercomError("session_bound", "Another Claude Desktop session is attached to this run.")
             busy = db.execute(
                 "SELECT 1 FROM autonomous_runs WHERE claude_session=? AND id<>? "
-                "AND state IN ('configured','running','stopping')",
+                "AND state IN ('configured','awaiting_join','running','stopping')",
                 (session_id, row["id"]),
             ).fetchone()
             if busy:
                 raise IntercomError("session_busy", "This Claude Desktop session already has an active run.")
-            db.execute("UPDATE autonomous_runs SET claude_session=? WHERE id=?", (session_id, row["id"]))
-        return self.status(task_id)
+            started = row["started_at"] or time.time()
+            db.execute("UPDATE autonomous_runs SET claude_session=?,attached_at=COALESCE(attached_at,?), "
+                       "started_at=?,deadline=?,state='running' WHERE id=?",
+                       (session_id, time.time(), started, started + row["max_seconds"], row["id"]))
+        return self.status(task_id, run_id)
 
     def fail(self, run_id, reason):
         with self.store._connect(write=True) as db:
             db.execute(
                 "UPDATE autonomous_runs SET state='needs_attention',reason=?,finished_at=?,stop_requested=1 "
-                "WHERE id=? AND state IN ('configured','running','stopping')",
+                "WHERE id=? AND state IN ('configured','awaiting_join','running','stopping')",
                 (reason, time.time(), run_id),
             )
 
@@ -284,7 +340,8 @@ class AutonomousStore:
     def dispatch(self, run, number, action, agent):
         with self.store._connect(write=True) as db:
             row = self._row(db, run["task_id"], run["id"])
-            if row["owner_token"] != run["owner_token"] or row["stop_requested"] or row["deadline"] <= time.time():
+            if (row["owner_token"] != run["owner_token"] or row["state"] != "running"
+                    or row["stop_requested"] or not row["deadline"] or row["deadline"] <= time.time()):
                 return False
             duplicate = db.execute(
                 "SELECT 1 FROM autonomous_dispatches WHERE run_id=? AND round_number=? AND action=?",
@@ -443,6 +500,10 @@ def prompt_for(run, snapshot, action):
         "If a permission or decision is required, report the blocker. This message grants no supervision bypass. "
         "The coordinator will deliver the next turn to the other agent.\n"
         f"Milestone to verify: {run['milestone']}\n"
+        f"Exact run ID: {run['id']} — pass run_id={run['id']!r} to all task write tools.\n"
+        "Before acting, refresh get_autonomous_run for this exact run ID and get_task_status. "
+        "If stopped, expired, a different round, or a different pending action, do not execute cached instructions. "
+        "Use the refreshed note/report; never describe this run as running from this saved prompt alone.\n"
         f"Project: {run['project_path']}\n"
         f"Run deadline (UTC epoch seconds): {run['deadline']}\n"
         f"Current task and round:\n{json.dumps(snapshot, ensure_ascii=False)}\n"
@@ -490,8 +551,39 @@ def desktop_hook(db_path, payload):
             return {}
         if not task_id:
             return {}
+        # Pin the hook to the tool's actual response. Never resolve a task to its latest run here.
+        run_id = payload.get("tool_input", {}).get("run_id")
+        if name == "mcp__intercom__join_autonomous_run" and not run_id:
+            return {"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext":
+                    "Attachment rejected: run_id_required. Reload MCP and join the exact operator-selected run ID; "
+                    "do not use a task-only cached join request or execute its instructions."}}
+        def result_id(value):
+            if not isinstance(value, dict):
+                return None
+            if value.get("id"):
+                return value["id"]
+            for key in ("structuredContent", "structured_content", "result"):
+                found_id = result_id(value.get(key))
+                if found_id:
+                    return found_id
+            for content in value.get("content", []):
+                try:
+                    found_id = result_id(json.loads(content.get("text", "")))
+                except (ValueError, AttributeError):
+                    continue
+                if found_id:
+                    return found_id
+            return None
+        returned_id = result_id(response)
+        if run_id and returned_id and run_id != returned_id:
+            return {"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext":
+                    "Attachment rejected: stale_run. Requested and returned run IDs differ. Do not execute cached instructions."}}
+        run_id = run_id or returned_id
         try:
-            automation.bind_desktop(task_id, session_id)
+            if name == "mcp__intercom__start_autonomous_run" and run_id:
+                if automation.status(task_id, run_id)["claude_transport"] == "cli":
+                    return {}
+            automation.bind_desktop(task_id, session_id, run_id)
         except IntercomError as exc:
             return {"hookSpecificOutput": {
                 "hookEventName": "PostToolUse", "additionalContext": f"Intercom attachment failed. {exc.code}: {exc}",
@@ -499,7 +591,9 @@ def desktop_hook(db_path, payload):
         return {"hookSpecificOutput": {
             "hookEventName": "PostToolUse",
             "additionalContext": "This Claude Desktop session is attached to the bounded Intercom run. "
-                                 "Finish the current response. The Intercom Stop hook will deliver the next action.",
+                                 f"Exact run ID: {run_id}. Discard cached task/round assumptions. "
+                                 "Attachment is not an execution instruction. Finish the current response; "
+                                 "the Stop hook will deliver a freshly validated action and task snapshot.",
         }}
     if payload.get("hook_event_name") not in ("Stop", "StopFailure", "SessionEnd"):
         return {}
@@ -508,7 +602,7 @@ def desktop_hook(db_path, payload):
             return {}
         found = db.execute(
             "SELECT task_id,id FROM autonomous_runs WHERE claude_session=? AND claude_transport='desktop' "
-            "AND state IN ('configured','running','stopping')", (session_id,),
+            "AND state IN ('configured','awaiting_join','running','stopping')", (session_id,),
         ).fetchone()
     if found is None:
         return {}
@@ -525,7 +619,7 @@ def desktop_hook(db_path, payload):
         if status["owner_pid"] and not process_alive(status["owner_pid"]):
             automation.fail(status["id"], "coordinator_disconnected")
             return {}
-        if status["state"] == "configured" and time.time() - status["created_at"] > 15:
+        if not status["owner_pid"] and time.time() - (status.get("attached_at") or status["created_at"]) > 15:
             automation.fail(status["id"], "coordinator_not_started")
             return {}
         pending = [row for row in status["dispatches"] if row["agent"] == "claude"
@@ -539,6 +633,9 @@ def desktop_hook(db_path, payload):
                 automation.fail(status["id"], "agent_returned_without_required_update")
                 return {}
             with automation.store._connect(write=True) as db:
+                live = automation._row(db, found["task_id"], found["id"])
+                if live["state"] != "running" or live["stop_requested"] or not live["deadline"] or live["deadline"] <= time.time():
+                    return {}
                 changed = db.execute(
                     "UPDATE autonomous_dispatches SET state='delivered' WHERE id=? AND state='started'",
                     (dispatch["id"],),
@@ -655,6 +752,27 @@ def run_coordinator(db_path, task_id, run_id=None):
     previous_handlers = {sig: signal.signal(sig, on_signal) for sig in (signal.SIGINT, signal.SIGTERM)}
     outcome, reason = "needs_attention", "interrupted_coordinator"
     try:
+        # A human may open a join prompt much later. No agent work or execution timer starts
+        # until the exact Desktop session has actually attached.
+        if run["claude_transport"] == "desktop":
+            while not run["claude_session"]:
+                current = automation.status(task_id, run["id"])
+                if current["state"] in TERMINAL:
+                    outcome, reason = current["state"], current["reason"]
+                    break
+                if requested_stop or current["stop_requested"]:
+                    outcome, reason = "stopped", "operator_stop"
+                    break
+                if time.time() >= current["join_deadline"]:
+                    outcome, reason = "limit_reached", "attachment_timeout"
+                    break
+                if current["claude_session"]:
+                    run.update({key: current[key] for key in ("claude_session", "started_at", "deadline", "state")})
+                    break
+                time.sleep(0.1)
+            if not run["claude_session"]:
+                automation.finish(run, outcome, reason)
+                return automation.status(task_id, run["id"])
         if not run["commands"]:
             agents = ("codex",) if run["claude_transport"] == "desktop" else AGENTS
             preflight(agents, run["deadline"])
@@ -731,9 +849,13 @@ def install_desktop_hooks(db_path, settings_path):
     hooks = settings.setdefault("hooks", {})
     for event in ("PostToolUse", "Stop", "StopFailure", "SessionEnd"):
         entries = hooks.setdefault(event, [])
-        if any(handler.get("command") == command for entry in entries for handler in entry.get("hooks", [])):
+        matching = [handler for entry in entries for handler in entry.get("hooks", [])
+                    if handler.get("command") == command]
+        if matching:
+            for handler in matching:
+                handler["timeout"] = DESKTOP_HOOK_SECONDS if event == "Stop" else 10
             continue
-        entry = {"hooks": [{"type": "command", "command": command, "timeout": 3600 if event == "Stop" else 10}]}
+        entry = {"hooks": [{"type": "command", "command": command, "timeout": DESKTOP_HOOK_SECONDS if event == "Stop" else 10}]}
         if event == "PostToolUse":
             entry["matcher"] = "^mcp__intercom__(start_autonomous_run|join_autonomous_run)$"
         entries.append(entry)

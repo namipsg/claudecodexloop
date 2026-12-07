@@ -44,6 +44,7 @@ svg { display: inline-block; vertical-align: middle; flex-shrink: 0; }
 .brand { display: flex; align-items: flex-start; gap: 11px; color: var(--ink); text-decoration: none; font-size: 1.5rem; font-weight: 600; letter-spacing: -.04em; padding: 0 12px; line-height: 1.15; }
 .brand-mark { width: 34px; height: 34px; color: var(--accent); margin-top: 2px; }
 .brand > span { min-width: 0; overflow-wrap: anywhere; }
+.brand .brand-name { font-size: 1.05rem; letter-spacing: -.03em; }
 .brand-caption { display: block; color: var(--muted); font-size: 0.75rem; letter-spacing: .01em; font-weight: 400; margin-top: 7px; }
 .nav-label { margin: 42px 12px 12px; font-size: 0.75rem; color: var(--muted); font-weight: 500; letter-spacing: .07em; text-transform: uppercase; }
 nav { display: grid; gap: 5px; }

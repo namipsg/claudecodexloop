@@ -13,7 +13,9 @@ from pydantic import Field, StrictBool
 from typing_extensions import NotRequired, TypedDict
 
 from intercom_store import AGENTS, IntercomError, IntercomStore
-from intercom_autonomy import AutonomousStore, launch_coordinator
+from intercom_autonomy import (
+    AutonomousStore, launch_coordinator, DEFAULT_RUN_SECONDS, DEFAULT_TURN_SECONDS, DEFAULT_JOIN_SECONDS,
+)
 from intercom_version import VERSION
 
 
@@ -72,9 +74,9 @@ class ReviewStatus(TaskStatus):
     reviewed_round: int
 
 
-def call_store(operation, *args):
+def call_store(operation, *args, **kwargs):
     try:
-        return operation(*args)
+        return operation(*args, **kwargs)
     except IntercomError as exc:
         raise ToolError(f"{exc.code}: {exc}") from exc
 
@@ -82,7 +84,7 @@ def call_store(operation, *args):
 def create_server(db_path: Path, agent: Agent) -> MCPServer:
     store = IntercomStore(db_path)
     server = MCPServer(
-        "Intercom",
+        "ClaudeCodexLoop",
         version=VERSION,
         instructions=(
             f"This Intercom connection acts as {agent}. Use it only on operator-enabled tasks "
@@ -111,9 +113,9 @@ def create_server(db_path: Path, agent: Agent) -> MCPServer:
         return call_store(store.history, task_id)
 
     @server.tool(annotations=Write)
-    def post_supervisor_note(task_id: TaskID, round_number: RoundNumber, note: str) -> TaskStatus:
+    def post_supervisor_note(task_id: TaskID, round_number: RoundNumber, note: str, run_id: str | None = None) -> TaskStatus:
         """As supervisor, publish the note for a round waiting for its first note."""
-        return call_store(store.post_note, task_id, agent, round_number, note)
+        return call_store(store.post_note, task_id, agent, round_number, note, run_id=run_id)
 
     @server.tool(annotations=Write)
     def begin_round(
@@ -122,14 +124,15 @@ def create_server(db_path: Path, agent: Agent) -> MCPServer:
         bypass_supervision_note: Annotated[
             StrictBool, Field(description="True only with explicit authorization in the current operator message.")
         ] = False,
+        run_id: str | None = None,
     ) -> TaskStatus:
         """As executor, claim the round before working. On missing_note, tell the operator and wait."""
-        return call_store(store.begin, task_id, agent, round_number, bypass_supervision_note)
+        return call_store(store.begin, task_id, agent, round_number, bypass_supervision_note, run_id=run_id)
 
     @server.tool(annotations=Write)
-    def submit_report(task_id: TaskID, round_number: RoundNumber, report: str) -> TaskStatus:
+    def submit_report(task_id: TaskID, round_number: RoundNumber, report: str, run_id: str | None = None) -> TaskStatus:
         """As executor, save the report for a claimed round, including verification and open issues."""
-        return call_store(store.post_report, task_id, agent, round_number, report)
+        return call_store(store.post_report, task_id, agent, round_number, report, run_id=run_id)
 
     @server.tool(annotations=ReadOnly)
     def get_pending_report(task_id: TaskID) -> ReportLookup:
@@ -142,31 +145,35 @@ def create_server(db_path: Path, agent: Agent) -> MCPServer:
         round_number: RoundNumber,
         decision: Decision,
         feedback: str,
+        run_id: str | None = None,
     ) -> ReviewStatus:
         """As supervisor, review the report you inspected. Approve to close or request changes to open the next round."""
-        return call_store(store.review, task_id, agent, round_number, decision, feedback)
+        return call_store(store.review, task_id, agent, round_number, decision, feedback, run_id=run_id)
 
     @server.tool(annotations=Write)
     def start_autonomous_run(
         task_id: TaskID,
         project_path: str,
         milestone: str,
-        max_seconds: Annotated[int, Field(strict=True, ge=1)] = 1800,
+        max_seconds: Annotated[int, Field(strict=True, ge=1)] = DEFAULT_RUN_SECONDS,
         max_rounds: RoundNumber = 5,
         stagnation_limit: Annotated[int, Field(strict=True, ge=1)] = 2,
-        turn_timeout_seconds: Annotated[int, Field(strict=True, ge=1)] = 300,
+        turn_timeout_seconds: Annotated[int, Field(strict=True, ge=1)] = DEFAULT_TURN_SECONDS,
         claude_transport: Literal["desktop", "cli"] = "desktop",
+        join_timeout_seconds: Annotated[int, Field(strict=True, ge=1)] = DEFAULT_JOIN_SECONDS,
     ) -> dict[str, Any]:
         """Only on explicit operator authorization, start bounded automatic supervisor/executor turns.
 
         Desktop transport uses the authenticated Claude Desktop session and scoped Intercom hooks.
         CLI transport uses a separate Claude CLI sign-in. Codex uses a dedicated resumable CLI session.
+        Defaults are one hour each for execution, agent turns, and the separate initial join wait.
+        Desktop work waits for authenticated attachment. Forward the returned exact-run join instruction.
         The supervisor verifies the milestone before approval. Existing model and permission settings apply.
         """
         automation = AutonomousStore(db_path)
         run = call_store(
             automation.configure, task_id, project_path, milestone, max_seconds, max_rounds,
-            stagnation_limit, turn_timeout_seconds, None, claude_transport,
+            stagnation_limit, turn_timeout_seconds, None, claude_transport, join_timeout_seconds,
         )
         try:
             launch_coordinator(db_path, task_id, run["id"])
@@ -176,24 +183,27 @@ def create_server(db_path: Path, agent: Agent) -> MCPServer:
         return call_store(automation.status, task_id, run["id"])
 
     @server.tool(annotations=Write)
-    def join_autonomous_run(task_id: TaskID) -> dict[str, Any]:
-        """In Claude Desktop, explicitly attach this session to an authorized autonomous run.
+    def join_autonomous_run(task_id: TaskID, run_id: str) -> dict[str, Any]:
+        """In Claude Desktop, validate the exact operator-selected run before authenticated attachment.
 
-        The scoped PostToolUse hook binds the real session ID and Stop delivers the next action.
+        A task-only or expired join must not select a replacement run. The scoped PostToolUse hook
+        binds the real session ID; wait for Stop to deliver a fresh action instead of cached instructions.
         """
         if agent != "claude":
             raise ToolError("wrong_agent: Attach the Claude Desktop session through its claude connection.")
-        return call_store(AutonomousStore(db_path).status, task_id)
+        status = call_store(AutonomousStore(db_path).validate_join, task_id, run_id)
+        return {**status, "task_snapshot": call_store(store.status, task_id),
+                "next_action": "Wait for the authenticated Stop hook. Do not execute cached instructions."}
 
     @server.tool(annotations=ReadOnly)
-    def get_autonomous_run(task_id: TaskID) -> dict[str, Any]:
+    def get_autonomous_run(task_id: TaskID, run_id: str | None = None) -> dict[str, Any]:
         """Read the latest autonomous run, its deadline, stop reason, and per-round dispatch journal."""
-        return call_store(AutonomousStore(db_path).status, task_id)
+        return call_store(AutonomousStore(db_path).status, task_id, run_id)
 
     @server.tool(annotations=Write)
-    def stop_autonomous_run(task_id: TaskID) -> dict[str, Any]:
+    def stop_autonomous_run(task_id: TaskID, run_id: str | None = None) -> dict[str, Any]:
         """On the operator's direction, request cancellation of the run and its active agent turn."""
-        return call_store(AutonomousStore(db_path).stop, task_id)
+        return call_store(AutonomousStore(db_path).stop, task_id, run_id)
 
     @server.resource(WORKFLOW_URI, name="Intercom workflow", mime_type="text/markdown")
     def workflow() -> str:
