@@ -132,6 +132,11 @@ def ensure_autonomy_schema(db):
     if "awaiting_join" not in index["sql"]:
         db.execute("DROP INDEX one_active_run_per_task")
         db.execute(SCHEMA[1])
+    # Older, still-open MCP processes omit the new fields when inserting a run.
+    # Preserve a legacy execution deadline when one already exists; never extend it.
+    db.execute("UPDATE autonomous_runs SET join_deadline=COALESCE(deadline,created_at+join_timeout_seconds) "
+               "WHERE claude_transport='desktop' AND claude_session IS NULL AND join_deadline IS NULL "
+               "AND state IN ('configured','awaiting_join','running')")
 
 
 class AutonomousStore:
@@ -264,7 +269,7 @@ class AutonomousStore:
             if process_alive(row["owner_pid"]):
                 raise IntercomError("runner_active", "Another coordinator already owns this run.")
             waiting = row["claude_transport"] == "desktop" and not row["claude_session"]
-            started_at = None if waiting else (row["started_at"] or time.time())
+            started_at = row["started_at"] if waiting else (row["started_at"] or time.time())
             token = str(uuid.uuid4())
             db.execute(
                 """
@@ -558,6 +563,13 @@ def desktop_hook(db_path, payload):
                     "Attachment rejected: run_id_required. Reload MCP and join the exact operator-selected run ID; "
                     "do not use a task-only cached join request or execute its instructions."}}
         def result_id(value):
+            if isinstance(value, str):
+                try:
+                    return result_id(json.loads(value))
+                except ValueError:
+                    return None
+            if isinstance(value, list):
+                return next((found for item in value if (found := result_id(item))), None)
             if not isinstance(value, dict):
                 return None
             if value.get("id"):
@@ -566,6 +578,8 @@ def desktop_hook(db_path, payload):
                 found_id = result_id(value.get(key))
                 if found_id:
                     return found_id
+            if isinstance(value.get("text"), str):
+                return result_id(value["text"])
             for content in value.get("content", []):
                 try:
                     found_id = result_id(json.loads(content.get("text", "")))

@@ -376,6 +376,14 @@ class AutonomousTests(unittest.TestCase):
         self.assertIn("run_id_required", response["hookSpecificOutput"]["additionalContext"])
         self.assertIsNone(self.auto.status("task")["claude_session"])
 
+    def test_start_hook_reads_exact_run_id_from_text_response(self):
+        run = self.configure(claude_transport="desktop")
+        response = desktop_hook(self.db, {"hook_event_name": "PostToolUse", "session_id": "actual-start-session",
+            "tool_name": "mcp__intercom__start_autonomous_run", "tool_input": {"task_id": "task"},
+            "tool_response": json.dumps({"content": [{"type": "text", "text": json.dumps({"id": run["id"]})}]})})
+        self.assertIn("attached", response["hookSpecificOutput"]["additionalContext"])
+        self.assertEqual(self.auto.status("task", run["id"])["claude_session"], "actual-start-session")
+
     def test_late_autonomous_report_is_fenced_after_expiry(self):
         from unittest.mock import patch
         run = self.configure()
@@ -430,6 +438,21 @@ class AutonomousTests(unittest.TestCase):
             index = db.execute("SELECT sql FROM sqlite_master WHERE name='one_active_run_per_task'").fetchone()[0]
         self.assertIn("awaiting_join", index)
         self.assertIsNotNone(new["join_deadline"])
+
+    def test_old_client_insert_gets_join_deadline_on_claim(self):
+        self.configure()
+        self.auto.stop("task")
+        with self.store._connect(write=True) as db:
+            db.execute("INSERT INTO autonomous_runs(id,task_id,project_path,milestone,max_seconds,max_rounds,"
+                       "stagnation_limit,turn_timeout_seconds,first_round,created_at) "
+                       "VALUES('cached-client','task',?,'Verified',3600,5,2,3600,1,?)",
+                       (str(self.project), time.time()))
+        owned = self.auto.claim("task", "cached-client")
+        self.assertEqual(owned["state"], "awaiting_join")
+        self.assertIsNotNone(owned["join_deadline"])
+        self.assertIsNone(owned["started_at"])
+        self.assertIsNone(owned["deadline"])
+        self.assertFalse(self.auto.dispatch(owned, 1, "note", "claude"))
 
     def test_codex_discovery_prefers_executable_on_path(self):
         directory = self.project / "bin"
